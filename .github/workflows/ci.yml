@@ -5,10 +5,19 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch: # ручной прогон (в т.ч. джобы coverage-badge на ветке)
+
+env:
+  # Базовая линия покрытия (issue #33): падение ниже — красный check.
+  # Текущее покрытие main на момент введения: 90.7% (1195/1318 строк).
+  # Поднимать осознанно отдельным PR вместе с ростом числа тестов.
+  COVERAGE_BASELINE: "90.0"
 
 jobs:
   quality-gates:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,8 +34,77 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
-      - name: Test
-        run: flutter test
+      - name: Test (with coverage)
+        run: flutter test --coverage
+
+      # Покрытие из coverage/lcov.info (формат lcov: LF — строк всего, LH — покрыто).
+      # Регрессия ниже COVERAGE_BASELINE = красный check (issue #33).
+      - name: Coverage report & regression gate
+        run: |
+          set -euo pipefail
+          LCOV=coverage/lcov.info
+          read -r LH LF < <(awk -F: '/^LF:/{lf+=$2} /^LH:/{lh+=$2} END{print lh+0, lf+0}' "$LCOV")
+          if [ "$LF" -eq 0 ]; then
+            echo "::error::coverage/lcov.info не содержит данных о строках (LF=0)"
+            exit 1
+          fi
+          COV=$(awk -v lh="$LH" -v lf="$LF" 'BEGIN{printf "%.1f", lh*100/lf}')
+          {
+            echo "## Покрытие тестами"
+            echo ""
+            echo "| Метрика | Значение |"
+            echo "|---|---|"
+            echo "| Строк покрыто | $LH / $LF |"
+            echo "| Покрытие | **$COV%** |"
+            echo "| Базовая линия | $COVERAGE_BASELINE% |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "coverage=$COV% (baseline $COVERAGE_BASELINE%, lines $LH/$LF)"
+          if awk -v c="$COV" -v b="$COVERAGE_BASELINE" 'BEGIN{exit !(c+0 < b+0)}'; then
+            echo "::error::Покрытие $COV% ниже базовой линии $COVERAGE_BASELINE% — регрессия (issue #33)"
+            exit 1
+          fi
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lcov
+          path: coverage/lcov.info
+          retention-days: 7
 
       - name: Build web
         run: flutter build web --release
+
+  # Badge покрытия (shields endpoint JSON) в ветку badges — README ссылается
+  # на https://img.shields.io/endpoint?url=.../badges/coverage.json (issue #33).
+  # gh-pages не подходит: pages.yml перезаписывает её целиком (force_orphan).
+  coverage-badge:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    needs: quality-gates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # публикация в ветку badges
+    steps:
+      - name: Download coverage artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lcov
+          path: coverage
+
+      - name: Generate shields endpoint JSON
+        run: |
+          set -euo pipefail
+          read -r LH LF < <(awk -F: '/^LF:/{lf+=$2} /^LH:/{lh+=$2} END{print lh+0, lf+0}' coverage/lcov.info)
+          COV=$(awk -v lh="$LH" -v lf="$LF" 'BEGIN{printf "%.1f", lh*100/lf}')
+          COLOR=$(awk -v c="$COV" 'BEGIN{print (c+0>=80)?"brightgreen":(c+0>=60)?"yellowgreen":(c+0>=50)?"yellow":"red"}')
+          mkdir -p badge_dist
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$COV" "$COLOR" > badge_dist/coverage.json
+          cat badge_dist/coverage.json
+
+      - name: Publish badge to badges branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: badge_dist
+          publish_branch: badges
+          force_orphan: true
+          commit_message: "badge: coverage ${{ github.sha }}"
