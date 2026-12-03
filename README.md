@@ -1,5 +1,8 @@
 # g1
 
+![CI](https://github.com/alex-pf/g1/actions/workflows/ci.yml/badge.svg)
+![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/alex-pf/g1/badges/coverage.json)
+
 G1 — детская игра, первый продукт фабрики Fabric
 
 ## Hello world PWA
@@ -22,3 +25,13 @@ flutter test           # тесты
 flutter build web      # релизная web-сборка (build/web)
 flutter run -d chrome  # локальный запуск
 ```
+
+## Покрытие
+
+CI (`quality-gates`) гоняет `flutter test --coverage`, считает line-покрытие из
+`coverage/lcov.info` и пишет его в summary джобы. Падение ниже базовой линии
+`COVERAGE_BASELINE` (env в `.github/workflows/ci.yml`) = красный check.
+Поднимать базовую линию — осознанным PR вместе с ростом числа тестов.
+
+Badge в шапке README обновляется автоматически с каждого пуша в main:
+джоба `coverage-badge` публикует shields-endpoint JSON в ветку `badges`.

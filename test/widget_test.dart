@@ -13,13 +13,15 @@ import 'package:g1/game/pacing/round_pacing.dart';
 import 'package:g1/game/round1/round_one_controller.dart';
 import 'package:g1/game/round2/round_two_controller.dart';
 import 'package:g1/main.dart';
+import 'package:g1/ui/asteroid_layer.dart';
 import 'package:g1/ui/earth_view.dart';
 import 'package:g1/ui/game_screen.dart';
+import 'package:g1/ui/instrument_frame.dart';
 import 'package:g1/ui/lives_indicator.dart';
 import 'package:g1/ui/round_two_layer.dart';
 import 'package:g1/ui/round_two_screen.dart';
 
-/// Экран «планшет» 800×600 (field: высота 1.0 = 600 px).
+/// Экран «планшет» 800×600, игровое поле находится внутри рамки.
 Future<RoundOneController> pumpGame(
   WidgetTester tester, {
   PlanetHealth? health,
@@ -49,6 +51,12 @@ void aimAtEarth(RoundOneController controller) {
   sim.velocity = Offset(sim.targetSpeed, 0);
 }
 
+/// Позиция симуляции → глобальная позиция для тестового жеста.
+Offset toScreen(WidgetTester tester, Finder layer, Offset fieldPosition) {
+  return tester.getTopLeft(layer) +
+      fieldPosition * tester.getSize(layer).height;
+}
+
 /// Пампит кадры, пока не выполнится условие (или выйдет лимит).
 Future<void> pumpUntil(
   WidgetTester tester,
@@ -66,6 +74,7 @@ void main() {
     await tester.pumpWidget(const G1App());
 
     expect(find.byType(RoundTwoScreen), findsOneWidget);
+    expect(find.byType(InstrumentFrame), findsOneWidget);
     expect(find.byType(LivesIndicator), findsOneWidget);
     expect(find.byType(EarthView), findsOneWidget);
     expect(find.byType(RoundTwoLayer), findsOneWidget);
@@ -75,6 +84,26 @@ void main() {
     // Таймер раунда 2 — 50 секунд (конфигурация issue #16).
     expect(find.byKey(const Key('round-timer')), findsOneWidget);
     expect(find.text('0:50'), findsOneWidget);
+  });
+
+  testWidgets('раунд 2 ждёт появления поля внутри рамки', (tester) async {
+    tester.view.physicalSize = const Size(40, 40);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final controller = RoundTwoController(health: PlanetHealth());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoundTwoScreen(health: controller.health, controller: controller),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(controller.isAttached, isFalse);
+
+    tester.view.physicalSize = const Size(800, 600);
+    await tester.pump();
+    expect(controller.isAttached, isTrue);
+    expect(controller.asteroids, hasLength(2));
   });
 
   testWidgets('мультитач: два пальца отбивают два астероида (US-02, критерий 1)',
@@ -92,8 +121,7 @@ void main() {
       ),
     );
 
-    // Два астероида в известных точках поля: (0.3, 0.5) → (180, 300) px,
-    // (1.1, 0.5) → (660, 300) px (высота поля 1.0 = 600 px).
+    // Два астероида в известных точках игрового поля.
     final first = controller.asteroids[0].sim;
     final second = controller.asteroids[1].sim;
     first.position = const Offset(0.3, 0.5);
@@ -102,8 +130,15 @@ void main() {
     second.velocity = Offset(second.targetSpeed, 0);
 
     // Два одновременных касания: палец 1 свайпает вверх, палец 2 — вниз.
-    final finger1 = await tester.startGesture(const Offset(180, 300), pointer: 1);
-    final finger2 = await tester.startGesture(const Offset(660, 300), pointer: 2);
+    final layer = find.byType(RoundTwoLayer);
+    final finger1 = await tester.startGesture(
+      toScreen(tester, layer, first.position),
+      pointer: 1,
+    );
+    final finger2 = await tester.startGesture(
+      toScreen(tester, layer, second.position),
+      pointer: 2,
+    );
     await finger1.moveBy(const Offset(0, -80));
     await finger2.moveBy(const Offset(0, 80));
     await tester.pump();
@@ -120,13 +155,13 @@ void main() {
       '(критерий 2)', (tester) async {
     final controller = await pumpGame(tester);
     final sim = controller.sim;
-    // Известная позиция: x=0.3, y=0.5 поля → (180, 300) px.
+    // Известная позиция внутри игрового поля.
     sim.position = const Offset(0.3, 0.5);
     sim.velocity = Offset(sim.targetSpeed, 0);
     final before = sim.velocity;
 
     await tester.timedDragFrom(
-      const Offset(180, 300),
+      toScreen(tester, find.byType(AsteroidLayer), sim.position),
       const Offset(0, -120),
       const Duration(milliseconds: 200),
     );

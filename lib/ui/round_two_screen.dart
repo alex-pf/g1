@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/health/planet_health.dart';
 import '../game/round2/round_two_controller.dart';
 import 'earth_view.dart';
+import 'instrument_frame.dart';
 import 'lives_indicator.dart';
 import 'round_hud.dart';
 import 'round_two_layer.dart';
@@ -148,80 +149,87 @@ class _RoundTwoScreenState extends State<RoundTwoScreen>
             colors: <Color>[Color(0xFF101A33), Color(0xFF05070F)],
           ),
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = constraints.maxHeight;
-            // Привязка симуляции к реальному размеру поля (идемпотентно).
-            final earthRadius = RoundTwoScreen.earthViewSideFactor *
-                math.min(w, h) *
-                RoundTwoScreen.earthDiscRadiusFactor /
-                2 /
-                h;
-            _controller.attachField(aspect: w / h, earthRadius: earthRadius);
+        // Поле и мультитач внутри рамки: край экрана остаётся для жестов ОС.
+        child: InstrumentFrame(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final h = constraints.maxHeight;
+              if (w <= 0 || h <= 0) return const SizedBox.shrink();
+              // Привязка симуляции к реальному размеру поля (идемпотентно).
+              final earthRadius =
+                  RoundTwoScreen.earthViewSideFactor *
+                  math.min(w, h) *
+                  RoundTwoScreen.earthDiscRadiusFactor /
+                  2 /
+                  h;
+              _controller.attachField(aspect: w / h, earthRadius: earthRadius);
 
-            return Stack(
-              children: <Widget>[
-                // Земля — центр экрана.
-                Center(
-                  child: SizedBox(
-                    width: RoundTwoScreen.earthViewSideFactor * math.min(w, h),
-                    height: RoundTwoScreen.earthViewSideFactor * math.min(w, h),
-                    child: EarthView(health: widget.health),
-                  ),
-                ),
-                // Астероиды, следы, вспышки + мультитач-жесты игрока.
-                Positioned.fill(
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (e) => _onPointerDown(e, h),
-                    onPointerMove: (e) => _onPointerMove(e, h),
-                    onPointerUp: (e) => _onPointerUp(e, h),
-                    onPointerCancel: _onPointerCancel,
-                    child: RoundTwoLayer(controller: _controller),
-                  ),
-                ),
-                // Индикатор жизней: верхняя левая безопасная зона.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(
-                        LivesIndicator.safeZonePadding,
-                      ),
-                      child: LivesIndicator(health: widget.health),
+              return Stack(
+                children: <Widget>[
+                  // Земля — центр экрана.
+                  Center(
+                    child: SizedBox(
+                      width:
+                          RoundTwoScreen.earthViewSideFactor * math.min(w, h),
+                      height:
+                          RoundTwoScreen.earthViewSideFactor * math.min(w, h),
+                      child: EarthView(health: widget.health),
                     ),
                   ),
-                ),
-                // Таймер раунда: верхняя правая безопасная зона.
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(
-                        LivesIndicator.safeZonePadding,
-                      ),
-                      child: RoundTimer(
-                        text: formatRoundTimer(_controller.remainingSec),
-                        roundName: _controller.pacing.name,
-                      ),
-                    ),
-                  ),
-                ),
-                // Оверлеи победы/поражения с рестартом.
-                if (_controller.state != RoundState.playing)
+                  // Астероиды, следы, вспышки + мультитач-жесты игрока.
                   Positioned.fill(
-                    child: RoundOverlay(
-                      state: _controller.state,
-                      deflections: _controller.deflections,
-                      onRestart: _controller.reset,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (e) => _onPointerDown(e, h),
+                      onPointerMove: (e) => _onPointerMove(e, h),
+                      onPointerUp: (e) => _onPointerUp(e, h),
+                      onPointerCancel: _onPointerCancel,
+                      child: RoundTwoLayer(controller: _controller),
                     ),
                   ),
-              ],
-            );
-          },
+                  // Индикатор жизней: верхняя левая безопасная зона.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(
+                          LivesIndicator.safeZonePadding,
+                        ),
+                        child: LivesIndicator(health: widget.health),
+                      ),
+                    ),
+                  ),
+                  // Таймер раунда: верхняя правая безопасная зона.
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(
+                          LivesIndicator.safeZonePadding,
+                        ),
+                        child: RoundTimer(
+                          text: formatRoundTimer(_controller.remainingSec),
+                          roundName: _controller.pacing.name,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Оверлеи победы/поражения с рестартом.
+                  if (_controller.state != RoundState.playing)
+                    Positioned.fill(
+                      child: RoundOverlay(
+                        state: _controller.state,
+                        deflections: _controller.deflections,
+                        onRestart: _controller.reset,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
