@@ -57,6 +57,22 @@ Offset toScreen(WidgetTester tester, Finder layer, Offset fieldPosition) {
       fieldPosition * tester.getSize(layer).height;
 }
 
+Future<RoundTwoController> pumpRoundTwo(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(800, 600);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  final controller = RoundTwoController(
+    health: PlanetHealth(),
+    rng: math.Random(5),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      home: RoundTwoScreen(health: controller.health, controller: controller),
+    ),
+  );
+  return controller;
+}
+
 /// Пампит кадры, пока не выполнится условие (или выйдет лимит).
 Future<void> pumpUntil(
   WidgetTester tester,
@@ -108,18 +124,7 @@ void main() {
 
   testWidgets('мультитач: два пальца отбивают два астероида (US-02, критерий 1)',
       (tester) async {
-    tester.view.physicalSize = const Size(800, 600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    final controller = RoundTwoController(
-      health: PlanetHealth(),
-      rng: math.Random(5),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: RoundTwoScreen(health: controller.health, controller: controller),
-      ),
-    );
+    final controller = await pumpRoundTwo(tester);
 
     // Два астероида в известных точках игрового поля.
     final first = controller.asteroids[0].sim;
@@ -149,6 +154,38 @@ void main() {
 
     await finger1.up();
     await finger2.up();
+  });
+
+  testWidgets('касание в раунде 2: рамка не принимает игровые жесты', (
+    tester,
+  ) async {
+    final controller = await pumpRoundTwo(tester);
+    final asteroid = controller.asteroids.first.sim;
+    asteroid.position = const Offset(0.7, 0.98);
+    asteroid.velocity = Offset(asteroid.targetSpeed, 0);
+    controller.asteroids.last.sim.position = const Offset(0.2, 0.2);
+    final center = toScreen(tester, find.byType(RoundTwoLayer), asteroid.position);
+
+    // Рядом с астероидом, но за нижней границей поля.
+    final edge = await tester.startGesture(Offset(center.dx, 582));
+    await edge.moveTo(center);
+    await edge.up();
+    expect(controller.deflections, 0);
+
+    // Касание ниже центра, но внутри поля, отбивает астероид вверх.
+    await tester.tapAt(center + const Offset(0, 5));
+    expect(controller.deflections, 1);
+    expect(asteroid.velocity.dy, lessThan(0));
+  });
+
+  testWidgets('отмена касания в раунде 2 не отбивает астероид', (tester) async {
+    final controller = await pumpRoundTwo(tester);
+    final asteroid = controller.asteroids.first.sim;
+    asteroid.position = const Offset(0.3, 0.5);
+    final center = toScreen(tester, find.byType(RoundTwoLayer), asteroid.position);
+    final gesture = await tester.startGesture(center + const Offset(5, 0));
+    await gesture.cancel();
+    expect(controller.deflections, 0);
   });
 
   testWidgets('экран раунда 1: свайп по астероиду меняет его направление '
