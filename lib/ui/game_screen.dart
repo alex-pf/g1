@@ -2,7 +2,9 @@
 ///
 /// Игровой контур: Земля в центре тёмного звёздного поля, один астероид
 /// на замкнутом поле (wrap-around), гравитация Земли искривляет его
-/// траекторию. Игрок отбивает астероид касанием/свайпом. HUD: индикатор
+/// траекторию. Игрок отбивает астероид касанием/свайпом. Поле, жесты и
+/// HUD врезаны в рамку приборной панели (issue #34, [InstrumentFrame]):
+/// игровой свайп не начинается от самого края экрана. HUD: индикатор
 /// жизней (issue #15) в верхней левой безопасной зоне, таймер раунда
 /// (issue #16) в верхней правой. Таймер истёк при живой планете —
 /// победа; шкала жизней на нуле — поражение.
@@ -17,6 +19,7 @@ import '../game/health/planet_health.dart';
 import '../game/round1/round_one_controller.dart';
 import 'asteroid_layer.dart';
 import 'earth_view.dart';
+import 'instrument_frame.dart';
 import 'lives_indicator.dart';
 
 /// Экран игры раунда 1.
@@ -137,79 +140,84 @@ class _GameScreenState extends State<GameScreen>
             colors: <Color>[Color(0xFF101A33), Color(0xFF05070F)],
           ),
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = constraints.maxHeight;
-            // Привязка симуляции к реальному размеру поля (идемпотентно).
-            final earthRadius = GameScreen.earthViewSideFactor *
-                math.min(w, h) *
-                GameScreen.earthDiscRadiusFactor /
-                2 /
-                h;
-            _controller.attachField(aspect: w / h, earthRadius: earthRadius);
+        // Рамка приборной панели (issue #34): поле, жесты и HUD врезаны
+        // внутрь неё — свайп не начинается от самого края экрана.
+        child: InstrumentFrame(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final h = constraints.maxHeight;
+              // Привязка симуляции к реальному размеру поля (идемпотентно).
+              final earthRadius =
+                  GameScreen.earthViewSideFactor *
+                  math.min(w, h) *
+                  GameScreen.earthDiscRadiusFactor /
+                  2 /
+                  h;
+              _controller.attachField(aspect: w / h, earthRadius: earthRadius);
 
-            return Stack(
-              children: <Widget>[
-                // Земля — центр экрана.
-                Center(
-                  child: SizedBox(
-                    width: GameScreen.earthViewSideFactor * math.min(w, h),
-                    height: GameScreen.earthViewSideFactor * math.min(w, h),
-                    child: EarthView(health: widget.health),
-                  ),
-                ),
-                // Астероид, след, вспышки, маркер входа + жесты игрока.
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanDown: (d) => _onPanDown(d, h),
-                    onPanUpdate: (d) => _onPanUpdate(d, h),
-                    onTapUp: (d) => _onTapUp(d, h),
-                    child: AsteroidLayer(controller: _controller),
-                  ),
-                ),
-                // Индикатор жизней: верхняя левая безопасная зона.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(
-                        LivesIndicator.safeZonePadding,
-                      ),
-                      child: LivesIndicator(health: widget.health),
+              return Stack(
+                children: <Widget>[
+                  // Земля — центр экрана.
+                  Center(
+                    child: SizedBox(
+                      width: GameScreen.earthViewSideFactor * math.min(w, h),
+                      height: GameScreen.earthViewSideFactor * math.min(w, h),
+                      child: EarthView(health: widget.health),
                     ),
                   ),
-                ),
-                // Таймер раунда: верхняя правая безопасная зона.
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(
-                        LivesIndicator.safeZonePadding,
-                      ),
-                      child: _RoundTimer(
-                        text: _formatTimer(_controller.remainingSec),
-                        roundName: _controller.pacing.name,
-                      ),
-                    ),
-                  ),
-                ),
-                // Оверлеи победы/поражения с рестартом.
-                if (_controller.state != RoundState.playing)
+                  // Астероид, след, вспышки, маркер входа + жесты игрока.
                   Positioned.fill(
-                    child: _RoundOverlay(
-                      state: _controller.state,
-                      deflections: _controller.deflections,
-                      onRestart: _controller.reset,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanDown: (d) => _onPanDown(d, h),
+                      onPanUpdate: (d) => _onPanUpdate(d, h),
+                      onTapUp: (d) => _onTapUp(d, h),
+                      child: AsteroidLayer(controller: _controller),
                     ),
                   ),
-              ],
-            );
-          },
+                  // Индикатор жизней: верхняя левая безопасная зона.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(
+                          LivesIndicator.safeZonePadding,
+                        ),
+                        child: LivesIndicator(health: widget.health),
+                      ),
+                    ),
+                  ),
+                  // Таймер раунда: верхняя правая безопасная зона.
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(
+                          LivesIndicator.safeZonePadding,
+                        ),
+                        child: _RoundTimer(
+                          text: _formatTimer(_controller.remainingSec),
+                          roundName: _controller.pacing.name,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Оверлеи победы/поражения с рестартом.
+                  if (_controller.state != RoundState.playing)
+                    Positioned.fill(
+                      child: _RoundOverlay(
+                        state: _controller.state,
+                        deflections: _controller.deflections,
+                        onRestart: _controller.reset,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -277,7 +285,9 @@ class _RoundOverlay extends StatelessWidget {
             Text(
               victory ? 'Раунд пройден!' : 'Поражение',
               style: TextStyle(
-                color: victory ? const Color(0xFF9BE15D) : const Color(0xFFFF6A5A),
+                color: victory
+                    ? const Color(0xFF9BE15D)
+                    : const Color(0xFFFF6A5A),
                 fontSize: 40,
                 fontWeight: FontWeight.w800,
               ),
