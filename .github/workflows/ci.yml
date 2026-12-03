@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/33-ci-coverage] # TEMP-verify: убрать ветку перед PR
+    branches: [main]
   workflow_dispatch: # ручной прогон (в т.ч. джобы coverage-badge на ветке)
 
 env:
@@ -78,7 +78,7 @@ jobs:
   # на https://img.shields.io/endpoint?url=.../badges/coverage.json (issue #33).
   # gh-pages не подходит: pages.yml перезаписывает её целиком (force_orphan).
   coverage-badge:
-    if: github.event_name == 'push' # TEMP-verify: вернуть main-only условие перед PR
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     needs: quality-gates
     runs-on: ubuntu-latest
     permissions:
