@@ -25,13 +25,21 @@ import 'round_hud.dart';
 
 /// Экран игры раунда 1.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.health, this.controller});
+  const GameScreen({
+    super.key,
+    required this.health,
+    this.controller,
+    this.onVictory,
+  });
 
   final PlanetHealth health;
 
   /// Контроллер раунда; если не передан, создаётся внутри экрана
   /// (и тогда же освобождается). В тестах передаётся снаружи.
   final RoundOneController? controller;
+
+  /// Вызывается один раз при переходе из игры в победу.
+  final VoidCallback? onVictory;
 
   /// Геометрия Земли на экране: сторона квадрата EarthView — 0,55 от
   /// короткой стороны экрана, радиус диска — 0,92 половины стороны
@@ -85,7 +93,11 @@ class _GameScreenState extends State<GameScreen>
     final dt = (elapsed - _lastTick).inMicroseconds / 1e6;
     _lastTick = elapsed;
     if (dt > 0) {
+      final wasPlaying = _controller.state == RoundState.playing;
       _controller.update(math.min(dt, maxStepSec));
+      if (wasPlaying && _controller.state == RoundState.victory) {
+        widget.onVictory?.call();
+      }
     }
   }
 
@@ -141,6 +153,7 @@ class _GameScreenState extends State<GameScreen>
             builder: (context, constraints) {
               final w = constraints.maxWidth;
               final h = constraints.maxHeight;
+              if (w <= 0 || h <= 0) return const SizedBox.shrink();
               // Привязка симуляции к реальному размеру поля (идемпотентно).
               final earthRadius =
                   GameScreen.earthViewSideFactor *

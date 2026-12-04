@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'game/health/planet_health.dart';
+import 'ui/game_screen.dart';
 import 'ui/round_two_screen.dart';
 
 void main() {
@@ -8,12 +9,6 @@ void main() {
 }
 
 /// G1 — детская игра, первый продукт фабрики Fabric.
-///
-/// Текущий этап: раунд 2 «Множественные угрозы» (US-02, issue #5) —
-/// 2–4 астероида в замкнутом поле с гравитацией Земли, мультитач-
-/// отбивание пальцами обеих рук, столкновения астероидов в воздухе,
-/// нарастание скорости по таймеру раунда (issue #16), шкала жизней,
-/// стадии Земли и дымящиеся кратеры в точках падения (issue #15).
 class G1App extends StatefulWidget {
   const G1App({super.key});
 
@@ -23,6 +18,15 @@ class G1App extends StatefulWidget {
 
 class _G1AppState extends State<G1App> {
   final PlanetHealth _health = PlanetHealth();
+  bool _roundOneWon = false;
+
+  void _startRoundTwo() => setState(() => _roundOneWon = true);
+
+  @override
+  void dispose() {
+    _health.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +38,9 @@ class _G1AppState extends State<G1App> {
           brightness: Brightness.dark,
         ),
       ),
-      home: RoundTwoScreen(health: _health),
+      home: _roundOneWon
+          ? RoundTwoScreen(health: _health)
+          : GameScreen(health: _health, onVictory: _startRoundTwo),
     );
   }
 }

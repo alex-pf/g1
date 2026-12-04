@@ -85,21 +85,79 @@ Future<void> pumpUntil(
 }
 
 void main() {
-  testWidgets('smoke: Земля, звёзды, таймер и астероиды раунда 2 на экране',
-      (tester) async {
+  testWidgets('игра стартует с одного астероида в первом раунде', (
+    tester,
+  ) async {
     await tester.pumpWidget(const G1App());
 
-    expect(find.byType(RoundTwoScreen), findsOneWidget);
+    expect(find.byType(GameScreen), findsOneWidget);
     expect(find.byType(InstrumentFrame), findsOneWidget);
     expect(find.byType(LivesIndicator), findsOneWidget);
     expect(find.byType(EarthView), findsOneWidget);
-    expect(find.byType(RoundTwoLayer), findsOneWidget);
+    final first = tester.widget<AsteroidLayer>(find.byType(AsteroidLayer));
+    expect(first.controller.isAttached, isTrue);
+    expect(find.byType(RoundTwoLayer), findsNothing);
     for (var i = 0; i < PlanetHealth.maxStars; i++) {
       expect(find.byKey(Key('lives-star-$i')), findsOneWidget);
     }
-    // Таймер раунда 2 — 50 секунд (конфигурация issue #16).
     expect(find.byKey(const Key('round-timer')), findsOneWidget);
-    expect(find.text('0:50'), findsOneWidget);
+    expect(find.text('0:45'), findsOneWidget);
+  });
+
+  testWidgets(
+    'после победы в первом раунде стартует второй с двумя астероидами',
+    (tester) async {
+      await tester.pumpWidget(const G1App());
+
+      final first = tester.widget<AsteroidLayer>(find.byType(AsteroidLayer));
+      final controller = first.controller;
+      aimAtEarth(controller);
+      await pumpUntil(tester, () => controller.impacts == 1);
+      final remainingHealth = controller.health.quarters;
+      expect(remainingHealth, lessThan(PlanetHealth.maxQuarters));
+      expect(find.byType(RoundTwoScreen), findsNothing);
+
+      // Доводим реальный тикер до конца таймера без 45 секунд анимации.
+      controller.roundElapsed = controller.pacing.durationSec - 0.02;
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(GameScreen), findsNothing);
+      final second = tester.widget<RoundTwoLayer>(find.byType(RoundTwoLayer));
+      expect(second.controller.asteroids, hasLength(2));
+      expect(second.controller.health, same(controller.health));
+      expect(second.controller.health.quarters, remainingHealth);
+      expect(find.text('0:50'), findsOneWidget);
+    },
+  );
+
+  testWidgets('поражение в первом раунде не открывает второй', (tester) async {
+    await tester.pumpWidget(const G1App());
+
+    final first = tester.widget<AsteroidLayer>(find.byType(AsteroidLayer));
+    final controller = first.controller;
+    for (var hit = 0; hit < 5; hit++) {
+      aimAtEarth(controller);
+      await pumpUntil(tester, () => controller.impacts == hit + 1);
+    }
+
+    expect(find.byKey(const Key('round-defeat-overlay')), findsOneWidget);
+    expect(find.byType(RoundTwoScreen), findsNothing);
+  });
+
+  testWidgets('игра ждёт появления поля для первого раунда', (tester) async {
+    tester.view.physicalSize = const Size(40, 40);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const G1App());
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AsteroidLayer), findsNothing);
+
+    tester.view.physicalSize = const Size(800, 600);
+    await tester.pump();
+    final first = tester.widget<AsteroidLayer>(find.byType(AsteroidLayer));
+    expect(first.controller.isAttached, isTrue);
+    expect(first.controller.sim.position.isFinite, isTrue);
   });
 
   testWidgets('раунд 2 ждёт появления поля внутри рамки', (tester) async {
