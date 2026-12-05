@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: alex-pf/fabric
-          ref: e29493c5759dbe5ff595cf193273cbfdb3ceab7b
+          ref: 7aa66f9bd2bf7d9194ad579f967f1ba70d56a49c
           persist-credentials: false
       - name: Rebuild public context from GitHub
         env:
@@ -38,7 +38,7 @@ jobs:
         run: python3 -Es runner/hosted_design.py prepare
       - name: Generate text without tools
         env:
-          OPENROUTER_KEY_FOR_DEVELOPER: ${{ secrets.OPENROUTER_KEY_FOR_DEVELOPER }}
+          OPENAI_KEY_FOR_DEVELOPER: ${{ secrets.OPENAI_KEY_FOR_DEVELOPER }}
         run: python3 -Es runner/hosted_design.py infer
       - name: Publish receipt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
