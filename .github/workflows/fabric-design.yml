@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: alex-pf/fabric
-          ref: 7aa66f9bd2bf7d9194ad579f967f1ba70d56a49c
+          ref: 9574d9c840452fe7e72b562b474d321eefd7dffb
           persist-credentials: false
       - name: Rebuild public context from GitHub
         env:
