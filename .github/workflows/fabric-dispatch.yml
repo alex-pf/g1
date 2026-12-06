@@ -14,8 +14,8 @@ permissions:
 jobs:
   dispatch:
     if: github.ref == 'refs/heads/main'
-    uses: alex-pf/fabric/.github/workflows/dispatch.yml@a7d06da8923209de62749849df5732aab01f89a4
+    uses: alex-pf/fabric/.github/workflows/dispatch.yml@b76f2091181d4556a67abc4cd5da68541cc46fb7
     with:
-      fabric_ref: a7d06da8923209de62749849df5732aab01f89a4
+      fabric_ref: b76f2091181d4556a67abc4cd5da68541cc46fb7
       dry_run: ${{ inputs.dry_run == true }}
     secrets: inherit
