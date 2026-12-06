@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: alex-pf/fabric
-          ref: 6c50fd6f7fe2bd93115c98fdb39af3b87f269df0
+          ref: 2f93efe965544062c33706fdcabe18b587580f3c
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
