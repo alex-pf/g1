@@ -14,3 +14,9 @@ checks:
   - flutter analyze --no-fatal-infos
   - flutter test
 humans: [alex-pf]
+# Design через Kimi Code: OpenAI возвращает 429 (квота/биллинг) с 2026-12-04. Вернуть OpenAI — удалить секцию.
+design:
+  api: anthropic-messages
+  base_url: https://api.kimi.com/coding
+  model: kimi-k2-thinking
+  max_completion_tokens: 16384
