@@ -1,0 +1,16 @@
+# Контракт G1 для фабрики: https://github.com/alex-pf/fabric/blob/main/docs/product-contract.md
+version: 1
+board: PVT_kwHOAFFxns4BtBKi          # доска G1
+engine:
+  name: hermes
+  provider: kimi-coding
+  model: kimi-k2-thinking
+stages: [design, develop]
+setup:
+  - test -x "$FABRIC_TOOLS/flutter/bin/flutter" || git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$FABRIC_TOOLS/flutter"
+  - echo "$FABRIC_TOOLS/flutter/bin" >> "$GITHUB_PATH"
+  - export PATH="$FABRIC_TOOLS/flutter/bin:$PATH" && flutter --version && flutter pub get
+checks:
+  - flutter analyze --no-fatal-infos
+  - flutter test
+humans: [alex-pf]
