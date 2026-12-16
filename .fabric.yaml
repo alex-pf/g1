@@ -2,9 +2,12 @@
 version: 1
 board: PVT_kwHOAFFxns4BtBKi          # доска G1
 engine:
-  name: hermes
-  provider: kimi-coding
-  model: kimi-k2-thinking
+  name: hermes-api
+  model: gpt-6-sol
+  # Срез G1 #19: расчёт скорости с учётом сложности и тесты, без UI.
+  files:
+    - lib/game/pacing/round_pacing.dart
+    - test/round_pacing_test.dart
 stages: [design, develop]
 setup:
   - test -x "$FABRIC_TOOLS/flutter/bin/flutter" || git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$FABRIC_TOOLS/flutter"
@@ -14,9 +17,7 @@ checks:
   - flutter analyze --no-fatal-infos
   - flutter test
 humans: [alex-pf]
-# Design через Kimi Code: OpenAI возвращает 429 (квота/биллинг) с 2026-12-04. Вернуть OpenAI — удалить секцию.
 design:
-  api: anthropic-messages
-  base_url: https://api.kimi.com/coding
-  model: kimi-k2-thinking
+  api: hermes-api
+  model: gpt-6-sol
   max_completion_tokens: 16384
