@@ -66,3 +66,8 @@ CI (`quality-gates`) гоняет `flutter test --coverage`, считает line
 
 Badge в шапке README обновляется автоматически с каждого пуша в main:
 джоба `coverage-badge` публикует shields-endpoint JSON в ветку `badges`.
+
+## Тестовое превью PR
+
+[Установка отдельного статического хоста, запуск, проверка квитанции и очистка](docs/preview.md).
+Для Fabric точка входа — `preview.yml` на `main` с входами `action`, `issue`, `pr`, `sha`.
