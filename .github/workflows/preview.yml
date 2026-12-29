@@ -1,0 +1,124 @@
+name: G1 preview
+run-name: 'G1 ${{ inputs.action }} issue #${{ inputs.issue }} PR #${{ inputs.pr }} ${{ inputs.sha }}'
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Опубликовать или удалить указанную версию
+        type: choice
+        options: [publish, cleanup]
+        default: publish
+        required: true
+      issue:
+        description: Номер задачи G1
+        type: string
+        required: true
+      pr:
+        description: Номер PR в G1
+        type: string
+        required: true
+      sha:
+        description: Полный head SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+env:
+  ISSUE: ${{ inputs.issue }}
+  PR: ${{ inputs.pr }}
+  SHA: ${{ inputs.sha }}
+
+concurrency:
+  group: g1-preview-${{ inputs.pr }}-${{ inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'alex-pf/g1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.web.outputs.artifact-id }}
+      attempt: ${{ steps.meta.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          persist-credentials: false
+      - name: Проверить запрос
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          cd control
+          python3 -Es -m unittest discover -s tool/preview
+          python3 -Es tool/preview/client.py check
+      - if: inputs.action == 'publish'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Собрать PR в отдельном контейнере
+        id: meta
+        if: inputs.action == 'publish'
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$SHA"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          docker build -t g1-build - < control/tool/preview/Dockerfile
+          out="$RUNNER_TEMP/web"
+          mkdir -m 777 "$out"
+          stop=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$stop"
+          docker run --rm --cap-drop=ALL --security-opt=no-new-privileges \
+            -v "$PWD/source:/src:ro" -v "$out:/out" \
+            -e "BASE_HREF=/pr/$PR/$SHA/" g1-build
+          echo "::$stop::"
+          test -z "$(find "$out" ! -type f ! -type d -print -quit)"
+      - id: web
+        if: inputs.action == 'publish'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: github.repository == 'alex-pf/g1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: g1-preview
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Передать архив или удалить каталог и получить подтверждение
+        env:
+          ACTION: ${{ inputs.action }}
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact }}
+          BUILD_ATTEMPT: ${{ needs.build.outputs.attempt }}
+          PREVIEW_ORIGIN: ${{ vars.PREVIEW_ORIGIN }}
+          PREVIEW_KNOWN_HOSTS: ${{ vars.PREVIEW_KNOWN_HOSTS }}
+          PREVIEW_SSH_KEY: ${{ secrets.PREVIEW_SSH_KEY }}
+        run: python3 -Es tool/preview/client.py "$ACTION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error
+          retention-days: 30

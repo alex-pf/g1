@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # публикация в ветку gh-pages
+  contents: read
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -35,6 +37,32 @@ jobs:
       - name: Build web
         run: flutter build web --release --base-href /g1/
 
+      - name: Upload production build
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pages-web-${{ github.run_id }}
+          path: build/web
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build-deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-web-${{ github.run_id }}
+          path: build/web
+
       # Пропускаем Jekyll-обработку на Pages.
       - name: Add .nojekyll
         run: touch build/web/.nojekyll
@@ -46,7 +74,6 @@ jobs:
       # Workflow сайт не создаёт — только публикует в уже включённый Pages.
       # На PR — только сборка (проверка), без публикации.
       - name: Publish to gh-pages
-        if: github.event_name != 'pull_request'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
