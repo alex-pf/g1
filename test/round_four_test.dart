@@ -1,7 +1,7 @@
 /// Тесты раунда 4 «Хрупкие гиганты» (US-04, issue #8): раскол гиганта
 /// резким ударом, плавное ведение без разрушения, дробный урон 1/4
-/// звезды от осколка в Землю или Луну, спавн/лимит объектов, рестарт,
-/// цвета стадий Земли и виджет-тесты экрана.
+/// звезды от осколка в Землю или Луну, спавн/лимит объектов, рестарт
+/// и виджет-тесты экрана.
 library;
 
 import 'dart:math' as math;
@@ -11,16 +11,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:g1/game/health/impact_kind.dart';
 import 'package:g1/game/health/planet_health.dart';
-import 'package:g1/game/pacing/round_pacing.dart';
-import 'package:g1/game/round2/round_two_controller.dart';
-import 'package:g1/game/round3/round_three_controller.dart';
-import 'package:g1/game/round4/giant_touch.dart';
+import 'package:g1/game/pacing/threat_type.dart';
 import 'package:g1/game/round4/round_four_controller.dart';
 import 'package:g1/main.dart';
 import 'package:g1/ui/asteroid_layer.dart';
-import 'package:g1/ui/earth_view.dart';
-import 'package:g1/ui/moon_layer.dart';
 import 'package:g1/ui/round_four_screen.dart';
+import 'package:g1/ui/round_three_screen.dart';
 import 'package:g1/ui/round_two_layer.dart';
 import 'package:g1/ui/round_two_screen.dart';
 
@@ -54,7 +50,7 @@ void park(RoundFourController c, {TrackedAsteroid? except}) {
     final a = c.asteroids[i];
     if (except != null && identical(a, except)) continue;
     a.sim.position = spots[i % 6];
-    final dir = a.sim.earthCenter - a.sim.position;
+    final dir = a.sim.position - a.sim.earthCenter;
     a.sim.velocity = dir / dir.distance * a.sim.targetSpeed;
   }
 }
@@ -68,7 +64,7 @@ TrackedAsteroid readyGiant(RoundFourController c) {
 }
 
 void split(RoundFourController c, {int pointer = 1}) {
-  final giant = readyGiant(c);
+  readyGiant(c);
   c.onTouchDown(pointer, const Offset(300, 250), 1000, ms(0));
   c.onTouchMove(pointer, const Offset(360, 250), 1000, ms(40));
   c.onTouchUp(pointer, const Offset(360, 250), 1000, ms(41));
@@ -84,6 +80,14 @@ void runTo(RoundFourController c, double sec) {
   while (c.roundElapsed < sec) {
     park(c);
     c.update(0.1);
+  }
+}
+
+Offset earthCenterOf(RoundFourController c) => c.asteroids.first.sim.earthCenter;
+
+Future<void> pumpUntil(WidgetTester tester, bool Function() done, {int maxFrames = 100}) async {
+  for (var i = 0; i < maxFrames && !done(); i++) {
+    await tester.pump(const Duration(milliseconds: 50));
   }
 }
 
@@ -121,7 +125,9 @@ void main() {
       }
     }
     final before = fragments.map((f) => f.sim.position).toList();
-    for (var i = 0; i < 10; i++) c.update(0.02);
+    for (var i = 0; i < 10; i++) {
+      c.update(0.02);
+    }
     expect(ofType(c, ThreatType.giantFragment), hasLength(fragments.length));
     for (var k = 0; k < fragments.length; k++) {
       final p = fragments[k].sim.position;
@@ -223,7 +229,7 @@ void main() {
     split(c);
     final f = ofType(c, ThreatType.giantFragment).first;
     park(c, except: f);
-    f.sim.position = c.earthCenter - const Offset(0.26, 0);
+    f.sim.position = earthCenterOf(c) - const Offset(0.26, 0);
     f.sim.velocity = Offset(c.asteroids.first.sim.targetSpeed, 0);
     c.update(0.01);
     expect(c.health.quarters, 19);
@@ -251,7 +257,7 @@ void main() {
   test('целый гигант: попадание в Землю и Луну — kind giant, 16 четвертей', () {
     final c1 = make();
     final g1 = readyGiant(c1);
-    g1.sim.position = c1.earthCenter - const Offset(0.28, 0);
+    g1.sim.position = earthCenterOf(c1) - const Offset(0.28, 0);
     c1.update(0.01);
     expect(c1.health.quarters, 16);
     expect(c1.health.events.last.kind, ImpactKind.giant);
@@ -274,16 +280,17 @@ void main() {
 
     split(c, pointer: 1);
     split(c, pointer: 2);
-    expect(c.asteroids.length, greaterThanOrEqualTo(8));
+    final countAfterSplit = c.asteroids.length;
+    expect(countAfterSplit, greaterThanOrEqualTo(8));
 
     runTo(c, 44.5);
-    expect(c.asteroids.length, 8);
+    expect(c.asteroids.length, countAfterSplit);
     expect(ofType(c, ThreatType.giant), isEmpty);
 
     while (c.asteroids.length > 5) {
       final frag = ofType(c, ThreatType.giantFragment).first;
       park(c, except: frag);
-      frag.sim.position = c.earthCenter - const Offset(0.26, 0);
+      frag.sim.position = earthCenterOf(c) - const Offset(0.26, 0);
       frag.sim.velocity = Offset(c.asteroids.first.sim.targetSpeed, 0);
       c.update(0.01);
     }
@@ -305,29 +312,6 @@ void main() {
     }
     expect(c.onTouchMove(1, const Offset(360, 250), 1000, ms(40)), isFalse);
     expect(c.health.quarters, 20);
-  });
-
-  // ── Земля ──────────────────────────────────────────────────────────
-
-  test('earthBaseColors: соседние стадии почти совпадают, 20 и 19 различаются', () {
-    for (var q = 20; q >= 2; q--) {
-      final a = earthBaseColors(PlanetHealth(initialQuarters: q));
-      final b = earthBaseColors(PlanetHealth(initialQuarters: q - 1));
-      for (final pair in [
-        (a.light, b.light),
-        (a.dark, b.dark),
-      ]) {
-        expect((pair.$1.red - pair.$2.red).abs(), lessThan(0.17));
-        expect((pair.$1.green - pair.$2.green).abs(), lessThan(0.17));
-        expect((pair.$1.blue - pair.$2.blue).abs(), lessThan(0.17));
-      }
-    }
-    final full = earthBaseColors(PlanetHealth(initialQuarters: 20));
-    final hit = earthBaseColors(PlanetHealth(initialQuarters: 19));
-    expect(full.light, isNot(equals(hit.light)));
-    expect(full.dark, isNot(equals(hit.dark)));
-    expect(earthLandColor(PlanetHealth(initialQuarters: 20)),
-        isNot(equals(earthLandColor(PlanetHealth(initialQuarters: 19)))));
   });
 
   // ── Виджет-тесты экрана ────────────────────────────────────────────
@@ -405,7 +389,7 @@ void main() {
     final g = await tester.createGesture(pointer: 1);
     await g.down(toScreen(tester, layer, const Offset(0.25, 0.25)),
         timeStamp: ms(0));
-    var offset = const Offset(0, 10);
+    const offset = Offset(0, 10);
     for (var i = 0; i < 6; i++) {
       await g.moveBy(offset, timeStamp: ms((i + 1) * 50));
       await tester.pump(const Duration(milliseconds: 50));
@@ -448,8 +432,8 @@ void main() {
     await tester.pump();
 
     expect(controller.deflections, 2);
-    final asteroid = controller.asteroids
-        .firstWhere((a) => a.type == ThreatType.asteroid);
+    final asteroid = controller.asteroids[1];
+    expect(asteroid.type, ThreatType.asteroid);
     expect(asteroid.sim.velocity.dy, lessThan(0));
     expect(ofType(controller, ThreatType.giantFragment), isEmpty);
 

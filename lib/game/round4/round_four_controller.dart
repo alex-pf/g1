@@ -20,8 +20,6 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
-import 'package:flutter/foundation.dart';
-
 import '../health/impact_kind.dart';
 import '../hitboxes/hitbox_spec.dart';
 import '../hitboxes/touch_gesture.dart';
@@ -134,7 +132,7 @@ class RoundFourController extends RoundThreeController {
 
   @override
   ImpactKind impactKindFor(AsteroidSim sim) {
-    for (final tracked in _asteroids) {
+    for (final tracked in asteroids) {
       if (identical(tracked.sim, sim)) {
         switch (tracked.type) {
           case ThreatType.giant:
@@ -182,7 +180,13 @@ class RoundFourController extends RoundThreeController {
 
     _ownedPointers.add(pointer);
 
-    final existing = _captures[pointer];
+    _GiantCapture? existing;
+    for (final capture in _captures.values) {
+      if (identical(capture.giant, target)) {
+        existing = capture;
+        break;
+      }
+    }
     if (existing == null) {
       _captures[pointer] = _GiantCapture(
         giant: target,
@@ -335,9 +339,9 @@ class RoundFourController extends RoundThreeController {
       _captures.clear();
       _steerTargets.clear();
     } else {
-      _captures.removeWhere((_, c) =>
-          !_asteroids.contains(c.giant) || _isTooFar(c));
-      _steerTargets.removeWhere((giant, _) => !_asteroids.contains(giant));
+      final onField = asteroids;
+      _captures.removeWhere((_, c) => !onField.contains(c.giant) || _isTooFar(c));
+      _steerTargets.removeWhere((giant, _) => !onField.contains(giant));
     }
   }
 
