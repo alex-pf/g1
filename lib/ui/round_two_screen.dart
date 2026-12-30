@@ -110,10 +110,14 @@ class _RoundTwoScreenState extends State<RoundTwoScreen>
       Offset(px.dx / fieldHeight, px.dy / fieldHeight);
 
   void _onPointerDown(PointerDownEvent event, double fieldHeight) {
+    // Раунд 4 сам различает удар и ведение гиганта, раунды 2–3 возвращают false.
+    if (_controller.onTouchDown(event.pointer, event.localPosition, fieldHeight, event.timeStamp)) return;
     _touchStarts[event.pointer] = event.localPosition;
   }
 
   void _onPointerMove(PointerMoveEvent event, double fieldHeight) {
+    // Раунд 4 сам различает удар и ведение гиганта, раунды 2–3 возвращают false.
+    if (_controller.onTouchMove(event.pointer, event.localPosition, fieldHeight, event.timeStamp)) return;
     final start = _touchStarts[event.pointer];
     if (start == null ||
         _deflectedPointers.contains(event.pointer) ||
@@ -131,6 +135,8 @@ class _RoundTwoScreenState extends State<RoundTwoScreen>
   }
 
   void _onPointerUp(PointerUpEvent event, double fieldHeight) {
+    // Раунд 4 сам различает удар и ведение гиганта, раунды 2–3 возвращают false.
+    if (_controller.onTouchUp(event.pointer, event.localPosition, fieldHeight, event.timeStamp)) return;
     final start = _touchStarts.remove(event.pointer);
     final alreadyDeflected = _deflectedPointers.remove(event.pointer);
     if (start == null || alreadyDeflected || !_controller.isAttached) return;
@@ -144,6 +150,8 @@ class _RoundTwoScreenState extends State<RoundTwoScreen>
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
+    // Раунд 4 сам различает удар и ведение гиганта, раунды 2–3 возвращают false.
+    _controller.onTouchCancel(event.pointer);
     _touchStarts.remove(event.pointer);
     _deflectedPointers.remove(event.pointer);
   }

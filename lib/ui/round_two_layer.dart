@@ -1,15 +1,17 @@
-/// Отрисовка астероидов и эффектов раунда 2 (US-02, issue #5).
+/// Отрисовка астероидов и эффектов раундов 2 и 4 (US-02, issue #5).
 ///
 /// Слой поверх поля: 2–4 скальных полигона с вращением (фаза вращения —
 /// индивидуальная, чтобы объекты не крутились синхронно), пунктирный
 /// след каждого астероида и вспышки отбиваний (лёгкая версия «резкого
-/// удара» из docs/vfx-sfx.md).
+/// удара» из docs/vfx-sfx.md). Также рисует объекты раунда 4: хрупкого
+/// гиганта, его осколки и кокон ведения.
 library;
 
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../game/pacing/threat_type.dart';
 import '../game/round2/round_two_controller.dart';
 
 /// Слой астероидов: рисуется на весь игровой field (Positioned.fill).
@@ -54,13 +56,25 @@ class _RoundTwoPainter extends CustomPainter {
       final tracked = controller.asteroids[i];
       _paintTrail(canvas, toPx, tracked.trail);
       if (controller.state == RoundState.playing) {
-        _paintAsteroid(
-          canvas,
-          toPx(tracked.sim.position),
-          tracked.sim.asteroidRadius * unit,
-          // Индивидуальная фаза вращения: объекты не крутятся синхронно.
-          tracked.sim.elapsed * 1.4 + i * 1.7,
-        );
+        final center = toPx(tracked.sim.position);
+        final radius = tracked.sim.asteroidRadius * unit;
+        // Индивидуальная фаза вращения: объекты не крутятся синхронно.
+        final angle = tracked.sim.elapsed * 1.4 + i * 1.7;
+        switch (tracked.type) {
+          case ThreatType.giant:
+            _paintGiant(
+              canvas,
+              center,
+              radius,
+              angle,
+              tracked.sim.elapsed,
+              guided: controller.isGuided(tracked),
+            );
+          case ThreatType.giantFragment:
+            _paintFragment(canvas, center, radius, angle);
+          default:
+            _paintAsteroid(canvas, center, radius, angle);
+        }
       }
     }
     _paintFlashes(canvas, toPx, unit);
@@ -121,8 +135,8 @@ class _RoundTwoPainter extends CustomPainter {
     return tail < dash ? tail : tail % (dash + gap);
   }
 
-  /// Скальный астероид: неправильный полигон с вращением, кратеры.
-  void _paintAsteroid(Canvas canvas, Offset center, double radius, double angle) {
+  /// Скальный полигон астероида/гиганта/осколка с вращением.
+  Path _rockPath(Offset center, double radius, double angle) {
     final path = Path();
     for (var i = 0; i < _rockRadii.length; i++) {
       final a = angle + i * 2 * math.pi / _rockRadii.length;
@@ -135,6 +149,12 @@ class _RoundTwoPainter extends CustomPainter {
       }
     }
     path.close();
+    return path;
+  }
+
+  /// Скальный астероид: неправильный полигон с вращением, кратеры.
+  void _paintAsteroid(Canvas canvas, Offset center, double radius, double angle) {
+    final path = _rockPath(center, radius, angle);
     canvas.drawPath(
       path,
       Paint()
@@ -161,6 +181,130 @@ class _RoundTwoPainter extends CustomPainter {
           Offset(math.cos(angle + da), math.sin(angle + da)) * radius * dist;
       canvas.drawCircle(p, radius * rr, craterPaint);
     }
+  }
+
+  /// Хрупкий гигант раунда 4: скальное тело со светящимися трещинами
+  /// и (при ведении) голубым коконом.
+  void _paintGiant(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double angle,
+    double elapsed, {
+    required bool guided,
+  }) {
+    if (guided) {
+      // Голубой кокон ведения.
+      canvas.drawCircle(
+        center,
+        radius * 1.25,
+        Paint()
+          ..color = const Color(0xFF7EC8FF).withValues(alpha: 0.22)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      );
+      canvas.drawCircle(
+        center,
+        radius * 1.2,
+        Paint()
+          ..color = const Color(0xFF7EC8FF).withValues(alpha: 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+    }
+
+    // Тело гиганта.
+    final path = _rockPath(center, radius, angle);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.4, -0.4),
+          colors: const <Color>[Color(0xFF8D8296), Color(0xFF3B3344)],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF241E2B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    // Светящиеся трещины: пульсируют по времени.
+    final pulse = 0.5 + 0.5 * math.sin(2 * math.pi * 0.8 * elapsed);
+    for (var i = 0; i < 5; i++) {
+      final a = angle + i * 2 * math.pi / 5;
+      final crackPath = Path()
+        ..moveTo(center.dx, center.dy)
+        ..lineTo(
+          center.dx + math.cos(a + 0.22) * radius * 0.35,
+          center.dy + math.sin(a + 0.22) * radius * 0.35,
+        )
+        ..lineTo(
+          center.dx + math.cos(a - 0.15) * radius * 0.6,
+          center.dy + math.sin(a - 0.15) * radius * 0.6,
+        )
+        ..lineTo(
+          center.dx + math.cos(a + 0.08) * radius * 0.78,
+          center.dy + math.sin(a + 0.08) * radius * 0.78,
+        );
+      // Широкая подложка.
+      canvas.drawPath(
+        crackPath,
+        Paint()
+          ..color = const Color(0xFFFF7A1A)
+              .withValues(alpha: 0.25 + 0.35 * pulse)
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = radius * 0.14
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      // Тонкая светящаяся линия.
+      canvas.drawPath(
+        crackPath,
+        Paint()
+          ..color = const Color(0xFFFFC966)
+              .withValues(alpha: 0.65 + 0.35 * pulse)
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = radius * 0.045,
+      );
+    }
+  }
+
+  /// Осколок гиганта: светящийся скальный осколок с ореолом.
+  void _paintFragment(
+      Canvas canvas, Offset center, double radius, double angle) {
+    // Ореол.
+    canvas.drawCircle(
+      center,
+      radius * 1.5,
+      Paint()
+        ..color = const Color(0xFFFF6A00).withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+
+    // Тело осколка.
+    final path = _rockPath(center, radius, angle);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: const <Color>[
+            Color(0xFFFFD27A),
+            Color(0xFFE2571E),
+            Color(0xFF5A1E10),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFFFB347)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
   }
 
   /// Вспышки отбивания: белая вспышка в точке контакта и сноп искр

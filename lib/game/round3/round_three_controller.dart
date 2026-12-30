@@ -13,7 +13,8 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
-import '../health/impact_kind.dart';
+import 'package:flutter/foundation.dart';
+
 import '../health/planet_health.dart';
 import '../pacing/round_pacing.dart';
 import '../pacing/rounds.dart';
@@ -112,7 +113,7 @@ class RoundThreeController extends RoundTwoController {
     if (d.distance > orbit.moonRadius + sim.asteroidRadius * 0.5) return false;
     final dir = d.distance < 1e-9 ? const Offset(0, -1) : d / d.distance;
     moonImpacts++;
-    health.applyMoonImpact(ImpactKind.asteroid, dir);
+    health.applyMoonImpact(impactKindFor(sim), dir);
     _explosions.add(ImpactExplosion(offset: dir * orbit.moonRadius, onMoon: true));
     if (health.isDestroyed) {
       state = RoundState.defeat;
@@ -124,6 +125,12 @@ class RoundThreeController extends RoundTwoController {
   void onEarthHit(AsteroidSim sim) {
     _explosions.add(ImpactExplosion(offset: sim.position, onMoon: false));
   }
+
+  // ── Точки расширения для раунда 4 ────────────────────────────────
+
+  /// Ставить ли демонстрационный астероид раунда 3 при старте и рестарте.
+  @protected
+  bool get hasDemoAsteroid => true;
 
   // ── Жизненный цикл ───────────────────────────────────────────────
 
@@ -148,6 +155,7 @@ class RoundThreeController extends RoundTwoController {
   /// Выход, если орбита ещё не создана, поле пустое или aspect < 1
   /// (на узких полях правая точка орбиты слишком близка к краю).
   void _placeDemoAsteroid() {
+    if (!hasDemoAsteroid) return;
     final moonOrbit = _orbit;
     if (moonOrbit == null || asteroids.isEmpty) return;
     if (moonOrbit.aspect < 1) return;

@@ -21,13 +21,16 @@ import 'round_two_screen.dart';
 /// влияние на астероиды и уязвимость спутника (попадание — взрыв,
 /// −1 звезда, след удара на поверхности).
 class RoundThreeScreen extends StatefulWidget {
-  const RoundThreeScreen({super.key, required this.health, this.controller});
+  const RoundThreeScreen({super.key, required this.health, this.controller, this.onVictory});
 
   final PlanetHealth health;
 
   /// Контроллер раунда 3; если не передан, создаётся внутри экрана
   /// (и тогда же освобождается). В тестах передаётся снаружи.
   final RoundThreeController? controller;
+
+  /// Вызывается один раз при переходе из игры в победу.
+  final VoidCallback? onVictory;
 
   @override
   State<RoundThreeScreen> createState() => _RoundThreeScreenState();
@@ -56,6 +59,7 @@ class _RoundThreeScreenState extends State<RoundThreeScreen> {
       health: widget.health,
       controller: _controller,
       fieldLayer: MoonLayer(controller: _controller),
+      onVictory: widget.onVictory,
     );
   }
 }
