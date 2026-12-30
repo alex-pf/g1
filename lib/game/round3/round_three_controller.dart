@@ -13,14 +13,11 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
-import 'package:flutter/foundation.dart';
-
 import '../health/impact_kind.dart';
 import '../health/planet_health.dart';
 import '../pacing/round_pacing.dart';
 import '../pacing/rounds.dart';
 import '../round1/asteroid_sim.dart';
-import '../round1/round_one_controller.dart' show RoundState;
 import '../round2/round_two_controller.dart';
 import 'moon_orbit.dart';
 
@@ -151,12 +148,12 @@ class RoundThreeController extends RoundTwoController {
   /// Выход, если орбита ещё не создана, поле пустое или aspect < 1
   /// (на узких полях правая точка орбиты слишком близка к краю).
   void _placeDemoAsteroid() {
-    if (_orbit == null) return;
-    if (_asteroids.isEmpty) return;
-    if (aspect < 1) return;
-    final x = orbit.center.dx + 0.54;
-    if (x + RoundTwoController.asteroidRadius > aspect) return;
-    final sim = _asteroids.first.sim;
+    final moonOrbit = _orbit;
+    if (moonOrbit == null || asteroids.isEmpty) return;
+    if (moonOrbit.aspect < 1) return;
+    final x = moonOrbit.center.dx + 0.54;
+    if (x + RoundTwoController.asteroidRadius > moonOrbit.aspect) return;
+    final sim = asteroids.first.sim;
     sim.position = Offset(x, -RoundTwoController.asteroidRadius);
     sim.velocity = Offset(0, sim.targetSpeed);
   }
@@ -174,7 +171,7 @@ class RoundThreeController extends RoundTwoController {
     // Раунд остановлен (победа/поражение): только стареем взрывы.
     if (state != RoundState.playing) {
       _ageExplosions(dt);
-      _notify();
+      notifyListeners();
       return;
     }
 
@@ -187,7 +184,7 @@ class RoundThreeController extends RoundTwoController {
         introElapsed = pacing.introSec.toDouble();
       }
       if (rest <= 1e-9) {
-        _notify();
+        notifyListeners();
         return;
       }
     }
@@ -213,7 +210,7 @@ class RoundThreeController extends RoundTwoController {
     _explosions.clear();
     super.reset();
     _placeDemoAsteroid();
-    _notify();
+    notifyListeners();
   }
 
   // ── Вспомогательное ──────────────────────────────────────────────

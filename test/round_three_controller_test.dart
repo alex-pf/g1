@@ -5,10 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:g1/game/health/planet_health.dart';
 import 'package:g1/game/pacing/round_pacing.dart';
-import 'package:g1/game/pacing/rounds.dart';
-import 'package:g1/game/pacing/threat_type.dart';
 import 'package:g1/game/round1/asteroid_sim.dart';
-import 'package:g1/game/round2/round_two_controller.dart';
 import 'package:g1/game/round3/moon_orbit.dart';
 import 'package:g1/game/round3/round_three_controller.dart';
 
@@ -25,22 +22,21 @@ RoundThreeController makeController({
   return controller;
 }
 
-/// Безопасные точки поля (далеко от Земли и друг от друга).
-const safeSpots = <Offset>[
-  Offset(0.15, 0.15),
-  Offset(1.45, 0.15),
-  Offset(0.15, 0.85),
-  Offset(1.45, 0.85),
-];
-
 /// Расставляет астероидов по безопасным точкам с курсом от Земли,
 /// чтобы за время прогона никто не упал и ни с кем не столкнулся.
 void park(RoundThreeController c, {TrackedAsteroid? except}) {
+  final aspect = c.orbit.aspect;
+  final spots = <Offset>[
+    const Offset(0.15, 0.15),
+    const Offset(0.15, 0.85),
+    Offset(aspect - 0.15, 0.15),
+    Offset(aspect - 0.15, 0.85),
+  ];
   for (var i = 0; i < c.asteroids.length; i++) {
     final tracked = c.asteroids[i];
     if (identical(tracked, except)) continue;
     final sim = tracked.sim;
-    final spot = safeSpots[i % safeSpots.length];
+    final spot = spots[i % spots.length];
     sim.position = spot;
     final away = spot - sim.earthCenter;
     sim.velocity = away / away.distance * sim.targetSpeed;
@@ -97,9 +93,8 @@ void main() {
     test('физика: пролёт мимо Луны заметно искривляет траекторию', () {
       const aspect = 1.6;
       const earthRadius = 0.253;
-      final growth = LinearSpeedGrowth(toPercent: 0, durationSec: 55);
-      final moon = MoonOrbit(aspect: aspect, introSec: 4);
-      final moonCenter = moon.orbitPosition(0);
+      const growth = LinearSpeedGrowth(toPercent: 0, durationSec: 55);
+      const moonCenter = Offset(1.2, 0.5);
 
       final withMoon = AsteroidSim(
         fieldAspect: aspect,
@@ -134,10 +129,10 @@ void main() {
         withoutMoon.update(0.01);
       }
 
-      final angle = math.acos(
-        (withMoon.velocity.dot(withoutMoon.velocity)) /
-            (withMoon.velocity.distance * withoutMoon.velocity.distance),
-      );
+      final a = withMoon.velocity;
+      final b = withoutMoon.velocity;
+      final cosine = (a.dx * b.dx + a.dy * b.dy) / (a.distance * b.distance);
+      final angle = math.acos(cosine.clamp(-1.0, 1.0));
       expect(angle * 180 / math.pi, greaterThanOrEqualTo(10));
       expect(withMoon.velocity.dx, lessThan(withoutMoon.velocity.dx));
       expect(withMoon.velocity.distance, closeTo(withoutMoon.velocity.distance, 1e-9));
@@ -152,7 +147,7 @@ void main() {
       sim.velocity = Offset(0, sim.targetSpeed);
 
       final reference = AsteroidSim(
-        fieldAspect: c.aspect,
+        fieldAspect: c.orbit.aspect,
         earthRadius: 0.253,
         asteroidRadius: RoundTwoController.asteroidRadius,
         baseSpeed: RoundTwoController.baseSpeed,
@@ -173,20 +168,18 @@ void main() {
         final c = makeController(aspect: aspect);
         finishIntro(c);
 
-        var impactsBefore = c.moonImpacts;
         var met = false;
         var t = 0.0;
         while (t < 8.0) {
           park(c, except: c.asteroids.first);
           c.update(0.02);
           t += 0.02;
-          final d = (c.asteroids.first.sim.position - c.moonPosition).distance;
-          if (d <= 3 * c.orbit.moonRadius || c.moonImpacts == 1) {
+          expect(c.impacts, 0, reason: 'aspect $aspect: астероид задел Землю');
+          if (c.moonImpacts == 1 || (c.asteroids.first.sim.position - c.moonPosition).distance <= 3 * c.orbit.moonRadius) {
             met = true;
             break;
           }
         }
-        expect(impactsBefore, 0);
         expect(met, isTrue, reason: 'aspect $aspect: астероид не встретил Луну');
       }
     });
@@ -247,6 +240,7 @@ void main() {
       expect(c.health.events.where((e) => e.isMoonImpact), isEmpty);
       expect(c.explosions.where((e) => e.onMoon), isEmpty);
       expect(c.explosions.where((e) => !e.onMoon), hasLength(1));
+      expect(c.health.events, hasLength(1));
     });
 
     test('одно списание: урон Луны и Земли не дублируется', () {
@@ -271,6 +265,7 @@ void main() {
         park(c);
         c.update(0.1);
         t += 0.1;
+        expect(c.asteroids.length, lessThanOrEqualTo(4));
       }
       expect(c.asteroids.length, lessThanOrEqualTo(4));
 
