@@ -223,6 +223,27 @@ class AsteroidSim {
     return true;
   }
 
+  /// Плавный поворот курса к [direction] не более чем на [maxRadians];
+  /// модуль скорости сохраняется. Возвращает true, если курс уже совпал
+  /// с целью (поворот завершён).
+  bool steerTowards(Offset direction, double maxRadians) {
+    if (direction.distance < 1e-6 || speed < 1e-9) return true;
+    if (maxRadians <= 0) return false;
+    final current = math.atan2(velocity.dy, velocity.dx);
+    final target = math.atan2(direction.dy, direction.dx);
+    var delta = target - current;
+    while (delta > math.pi) delta -= 2 * math.pi;
+    while (delta < -math.pi) delta += 2 * math.pi;
+    if (delta.abs() <= maxRadians) {
+      velocity = _normalized(direction) * speed;
+      return true;
+    }
+    final angle = current + maxRadians * delta.sign;
+    final magnitude = speed;
+    velocity = Offset(math.cos(angle), math.sin(angle)) * magnitude;
+    return false;
+  }
+
   /// Прогноз выхода за край по прямой на горизонте [horizonSec] секунд —
   /// для маркеров входа на противоположном краю (онбординг #20, правило 3).
   ExitPrediction? predictExit(double horizonSec) {

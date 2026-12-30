@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/health/planet_health.dart';
 import 'ui/game_screen.dart';
+import 'ui/round_four_screen.dart';
 import 'ui/round_three_screen.dart';
 import 'ui/round_two_screen.dart';
 
@@ -19,7 +20,7 @@ class G1App extends StatefulWidget {
 
 class _G1AppState extends State<G1App> {
   final PlanetHealth _health = PlanetHealth();
-  /// Номер текущего раунда, 1–3.
+  /// Номер текущего раунда, 1–4.
   int _round = 1;
 
   void _startRound(int round) => setState(() => _round = round);
@@ -43,7 +44,8 @@ class _G1AppState extends State<G1App> {
       home: switch (_round) {
         1 => GameScreen(health: _health, onVictory: () => _startRound(2)),
         2 => RoundTwoScreen(health: _health, onVictory: () => _startRound(3)),
-        _ => RoundThreeScreen(health: _health),
+        3 => RoundThreeScreen(health: _health, onVictory: () => _startRound(4)),
+        _ => RoundFourScreen(health: _health),
       },
     );
   }

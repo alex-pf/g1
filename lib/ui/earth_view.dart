@@ -5,6 +5,54 @@ import 'package:material_ui/material_ui.dart';
 import '../game/health/impact_kind.dart';
 import '../game/health/planet_health.dart';
 
+/// Цвета градиента диска Земли для стадии [health].
+///
+/// [t] — доля деградации внутри стадии ([PlanetHealth.stageDegradation]):
+/// на целых звёздах (20, 16, 12 четвертей) t == 0, поэтому прежний вид
+/// стадий сохраняется. Для cracked и debris интерполяции нет — сразу
+/// пара «треснувшая».
+({Color light, Color dark}) earthBaseColors(PlanetHealth health) {
+  final t = health.stageDegradation;
+  switch (health.stage) {
+    case EarthStage.greenPlanet:
+      return (
+        light: Color.lerp(const Color(0xFF1B6CA8), const Color(0xFFB36A3C), t)!,
+        dark: Color.lerp(const Color(0xFF0B3D91), const Color(0xFF7A4026), t)!,
+      );
+    case EarthStage.desert:
+      return (
+        light: Color.lerp(const Color(0xFFB36A3C), const Color(0xFF5A2A1A), t)!,
+        dark: Color.lerp(const Color(0xFF7A4026), const Color(0xFF2E1408), t)!,
+      );
+    case EarthStage.fires:
+      return (
+        light: Color.lerp(const Color(0xFF5A2A1A), const Color(0xFF3A3340), t)!,
+        dark: Color.lerp(const Color(0xFF2E1408), const Color(0xFF17131C), t)!,
+      );
+    case EarthStage.cracked:
+    case EarthStage.debris:
+      return (light: const Color(0xFF3A3340), dark: const Color(0xFF17131C));
+  }
+}
+
+/// Цвет материков: на зелёной планете плавно желтеет от деградации,
+/// на остальных стадиях — светлая часть градиента диска.
+Color earthLandColor(PlanetHealth health) {
+  switch (health.stage) {
+    case EarthStage.greenPlanet:
+      return Color.lerp(
+        const Color(0xFF2E9E4F),
+        const Color(0xFFB36A3C),
+        health.stageDegradation,
+      )!;
+    case EarthStage.desert:
+    case EarthStage.fires:
+    case EarthStage.cracked:
+    case EarthStage.debris:
+      return earthBaseColors(health).light;
+  }
+}
+
 /// Визуал Земли: 5 стадий разрушения × 4 доли (20-шаговая шкала) с
 /// привязкой эффектов к точке удара/посадки — issue #15, §2–3.
 ///
@@ -119,19 +167,10 @@ class _EarthPainter extends CustomPainter {
   // --- Стадия 1. Зелёная планета с океанами -----------------------------
 
   void _paintGreenPlanet(Canvas canvas, Offset c, double r, double d) {
-    _disc(
-      canvas,
-      c,
-      r,
-      const Color(0xFF1B6CA8),
-      const Color(0xFF0B3D91),
-    );
+    final colors = earthBaseColors(health);
+    _disc(canvas, c, r, colors.light, colors.dark);
     // Материки желтеют по мере деградации.
-    final landColor = Color.lerp(
-      const Color(0xFF2E9E4F),
-      const Color(0xFFC9B458),
-      d,
-    )!;
+    final landColor = earthLandColor(health);
     for (final p in _continents) {
       canvas.drawCircle(
         c + p * r,
@@ -155,7 +194,8 @@ class _EarthPainter extends CustomPainter {
   // --- Стадия 2. Пустыня -------------------------------------------------
 
   void _paintDesert(Canvas canvas, Offset c, double r, double d) {
-    _disc(canvas, c, r, const Color(0xFFB36A3C), const Color(0xFF7A4026));
+    final colors = earthBaseColors(health);
+    _disc(canvas, c, r, colors.light, colors.dark);
     // Тлеющие кратеры, очаги пожаров и столбы дыма с каждой четвертью.
     final spots = _damageEvents();
     for (var i = 0; i < spots.length; i++) {
@@ -171,7 +211,8 @@ class _EarthPainter extends CustomPainter {
   // --- Стадия 3. Пожары и извержения -------------------------------------
 
   void _paintFires(Canvas canvas, Offset c, double r, double d) {
-    _disc(canvas, c, r, const Color(0xFF5A2A1A), const Color(0xFF2E1408));
+    final colors = earthBaseColors(health);
+    _disc(canvas, c, r, colors.light, colors.dark);
     final flicker = 0.75 + 0.25 * math.sin(2 * math.pi * time);
     // Лавовые реки: свечение усиливается с каждой потерянной четвертью.
     final lavaPaint = Paint()
@@ -206,7 +247,8 @@ class _EarthPainter extends CustomPainter {
   // --- Стадия 4. Треснувшая планета --------------------------------------
 
   void _paintCracked(Canvas canvas, Offset c, double r, double d) {
-    _disc(canvas, c, r, const Color(0xFF3A3340), const Color(0xFF17131C));
+    final colors = earthBaseColors(health);
+    _disc(canvas, c, r, colors.light, colors.dark);
     // Чем ближе к 1/4 звезды, тем ослепительнее оранжевое свечение разломов.
     final critical = health.quarters <= PlanetHealth.criticalThreshold;
     final glow = critical
@@ -220,7 +262,7 @@ class _EarthPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final sources = _damageEvents();
-    final crackCount = 2 + sources.length;
+    final crackCount = 2 + math.max(sources.length, health.stageProgress);
     for (var i = 0; i < crackCount; i++) {
       final rng = math.Random(97 + i * 13);
       // Разломы идут от точек удара; если ударов мало — от края диска.

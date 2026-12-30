@@ -24,14 +24,17 @@ import 'asteroid_collisions.dart';
 
 export '../round1/round_one_controller.dart' show RoundState;
 
-/// Отслеживаемый астероид раунда 2: симуляция полёта и его след
+/// Отслеживаемый объект раунда 2: симуляция полёта, тип угрозы и его след
 /// траектории (единицы поля); `null` в следе — разрыв линии
 /// (переход через край поля), чтобы след не «прочёсывал» экран.
 class TrackedAsteroid {
-  TrackedAsteroid(this.sim);
+  TrackedAsteroid(this.sim, {this.type = ThreatType.asteroid});
 
   /// Симуляция полёта объекта.
   final AsteroidSim sim;
+
+  /// Тип угрозы, который представляет этот объект.
+  final ThreatType type;
 
   /// След траектории этого астероида.
   final List<Offset?> trail = <Offset?>[];
@@ -158,6 +161,106 @@ class RoundTwoController extends ChangeNotifier {
   @protected
   void onEarthHit(AsteroidSim sim) {}
 
+  // ── Точки расширения для раунда 4 ────────────────────────────────
+
+  /// Генератор случайных чисел раунда (порядок обращений не меняется).
+  @protected
+  math.Random get random => _rng;
+
+  /// Радиус тела для типа угрозы [type] (по умолчанию — радиус астероида).
+  @protected
+  double bodyRadiusFor(ThreatType type) => asteroidRadius;
+
+  /// Базовая скорость для типа угрозы [type] (по умолчанию — базовая скорость).
+  @protected
+  double baseSpeedFor(ThreatType type) => baseSpeed;
+
+  /// Восполняет ли раунд стартовый состав объектов немедленно.
+  @protected
+  bool get replenishesInitialThreats => true;
+
+  /// Вид урона при попадании объекта [sim] в Землю.
+  @protected
+  ImpactKind impactKindFor(AsteroidSim sim) => ImpactKind.asteroid;
+
+  /// Зона отбивания отслеживаемого объекта [tracked] в единицах поля.
+  double hitRadiusFor(TrackedAsteroid tracked) => hitRadius;
+
+  /// Управляется ли объект [tracked] (например, зонд после отбивания).
+  ///
+  /// Нужен отрисовке: по умолчанию ни один объект не управляется.
+  bool isGuided(TrackedAsteroid tracked) => false;
+
+  /// Создаёт [AsteroidSim] для типа угрозы [type] без вызова [AsteroidSim.spawn].
+  ///
+  /// Часы объекта синхронизируются с таймером раунда ([roundElapsed]).
+  @protected
+  AsteroidSim createSim(ThreatType type) {
+    final sim = AsteroidSim(
+      fieldAspect: _aspect,
+      earthRadius: _earthRadius,
+      asteroidRadius: bodyRadiusFor(type),
+      baseSpeed: baseSpeedFor(type),
+      growth: pacing.speedGrowth,
+      rng: _rng,
+    );
+    sim.elapsed = roundElapsed;
+    return sim;
+  }
+
+  /// Заменяет [target] на [replacements] в списке объектов.
+  ///
+  /// Возвращает `false`, если [target] не найден в [_asteroids];
+  /// иначе удаляет его и добавляет [replacements] в конец списка.
+  /// Слушатели не уведомляются.
+  @protected
+  bool replaceTracked(
+      TrackedAsteroid target, List<TrackedAsteroid> replacements) {
+    final index = _asteroids.indexOf(target);
+    if (index < 0) return false;
+    _asteroids.removeAt(index);
+    _asteroids.addAll(replacements);
+    return true;
+  }
+
+  /// Добавляет вспышку отбивания в точке [position].
+  @protected
+  void addFlash(Offset position) {
+    _flashes.add((position: position, age: 0));
+  }
+
+  /// Обработчик касания: нажатие пальца.
+  ///
+  /// [positionPt] — точка в логических px относительно поля,
+  /// [timeStamp] — [PointerEvent.timeStamp]. Возвращает `true`, если
+  /// экран не должен выполнять стандартную обработку.
+  bool onTouchDown(int pointer, Offset positionPt, double fieldHeightPt,
+          Duration timeStamp) =>
+      false;
+
+  /// Обработчик касания: движение пальца.
+  ///
+  /// [positionPt] — точка в логических px относительно поля,
+  /// [timeStamp] — [PointerEvent.timeStamp]. Возвращает `true`, если
+  /// экран не должен выполнять стандартную обработку.
+  bool onTouchMove(int pointer, Offset positionPt, double fieldHeightPt,
+          Duration timeStamp) =>
+      false;
+
+  /// Обработчик касания: отпускание пальца.
+  ///
+  /// [positionPt] — точка в логических px относительно поля,
+  /// [timeStamp] — [PointerEvent.timeStamp]. Возвращает `true`, если
+  /// экран не должен выполнять стандартную обработку.
+  bool onTouchUp(int pointer, Offset positionPt, double fieldHeightPt,
+          Duration timeStamp) =>
+      false;
+
+  /// Обработчик касания: отмена касания.
+  ///
+  /// Возвращает `true`, если экран не должен выполнять стандартную обработку.
+  bool onTouchCancel(int pointer) => false;
+
   // ──────────────────────────────────────────────────────────────────
 
   /// Привязка к размеру поля (вызывается из layout экрана).
@@ -177,29 +280,22 @@ class RoundTwoController extends ChangeNotifier {
 
   /// Стартовый состав раунда по конфигурации (раунд 2: 2 астероида).
   void _spawnInitial() {
-    final initial = pacing.initialThreats[ThreatType.asteroid] ?? 0;
-    for (var i = 0; i < initial; i++) {
-      _spawnAsteroid();
+    for (final entry in pacing.initialThreats.entries) {
+      for (var i = 0; i < entry.value; i++) {
+        _spawnThreat(entry.key);
+      }
     }
     _nextSpawnAtSec = pacing.spawnIntervalSec?.toDouble() ??
         double.infinity;
   }
 
-  /// Новый астероид за случайным краем поля. Часы объекта сразу
-  /// синхронизируются с таймером раунда: скорость всех астероидов
+  /// Новая угроза за случайным краем поля. Часы объекта сразу
+  /// синхронизируются с таймером раунда: скорость всех объектов
   /// растёт по таймеру раунда, а не по времени жизни объекта (US-02).
-  void _spawnAsteroid() {
-    final sim = AsteroidSim(
-      fieldAspect: _aspect,
-      earthRadius: _earthRadius,
-      asteroidRadius: asteroidRadius,
-      baseSpeed: baseSpeed,
-      growth: pacing.speedGrowth,
-      rng: _rng,
-    );
-    sim.elapsed = roundElapsed;
+  void _spawnThreat(ThreatType type) {
+    final sim = createSim(type);
     sim.spawn();
-    _asteroids.add(TrackedAsteroid(sim));
+    _asteroids.add(TrackedAsteroid(sim, type: type));
   }
 
   /// Шаг раунда на [dt] секунд реального времени (гоняется Ticker'ом).
@@ -275,13 +371,14 @@ class RoundTwoController extends ChangeNotifier {
     final interval = pacing.spawnIntervalSec;
     if (interval == null) return;
     if (roundElapsed >= pacing.stopSpawnAtSec) return;
-    if (_asteroids.length < pacing.initialObjectCount) {
-      _spawnAsteroid();
+    if (replenishesInitialThreats &&
+        _asteroids.length < pacing.initialObjectCount) {
+      _spawnThreat(ThreatType.asteroid);
       return;
     }
     if (_asteroids.length < pacing.maxObjectsOnScreen &&
         roundElapsed >= _nextSpawnAtSec) {
-      _spawnAsteroid();
+      _spawnThreat(pacing.spawnTypes.first);
       _nextSpawnAtSec = roundElapsed + interval;
     }
   }
@@ -296,7 +393,7 @@ class RoundTwoController extends ChangeNotifier {
     var bestDistance = double.infinity;
     for (final tracked in _asteroids) {
       final distance = (fieldPosition - tracked.sim.position).distance;
-      if (distance <= hitRadius && distance < bestDistance) {
+      if (distance <= hitRadiusFor(tracked) && distance < bestDistance) {
         best = tracked;
         bestDistance = distance;
       }
@@ -315,7 +412,7 @@ class RoundTwoController extends ChangeNotifier {
     if (target == null) return false;
     if (!target.sim.deflect(direction)) return false;
     deflections++;
-    _flashes.add((position: target.sim.position, age: 0));
+    addFlash(target.sim.position);
     _notify();
     return true;
   }
@@ -336,7 +433,7 @@ class RoundTwoController extends ChangeNotifier {
 
   void _onEarthImpact(AsteroidSim sim) {
     impacts++;
-    health.applyImpact(ImpactKind.asteroid, sim.impactPointOnDisc);
+    health.applyImpact(impactKindFor(sim), sim.impactPointOnDisc);
     onEarthHit(sim);
     if (health.isDestroyed) {
       state = RoundState.defeat;
