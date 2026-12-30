@@ -21,20 +21,22 @@ jobs:
   design:
     if: github.repository == 'alex-pf/g1' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: fabric-design
     steps:
       - name: Fetch reviewed Fabric only
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: alex-pf/fabric
-          ref: b76f2091181d4556a67abc4cd5da68541cc46fb7
+          ref: 57a2d7fc82dc48967cfe48349b630468fd0925ba
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Install pinned parser for .fabric.yaml
         run: python3 -m pip install --require-hashes -r runner/requirements.txt
+      - name: Install pinned Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
       - name: Rebuild public context from GitHub
         env:
           ISSUE: ${{ inputs.issue }}
@@ -43,6 +45,10 @@ jobs:
         run: python3 -Es runner/hosted_design.py prepare
       - name: Generate text without tools
         env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GIGACHAT_API_KEY: ${{ secrets.GIGACHAT_API_KEY }}
+          HERMES_API_URL: ${{ vars.HERMES_API_URL }}
+          HERMES_API_TOKEN: ${{ secrets.HERMES_API_TOKEN }}
           OPENAI_KEY_FOR_DEVELOPER: ${{ secrets.OPENAI_KEY_FOR_DEVELOPER }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: python3 -Es runner/hosted_design.py infer

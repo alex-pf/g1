@@ -1,8 +1,15 @@
 # Установлено fabric (install_product.py). Не правьте вручную: обновление — PR от фабрики.
 name: Fabric dispatch
+# Тик запускают: перенос карточки (вебхук организации → workflow_dispatch), ответ человека в issue и
+# завершение каждого этапа. Расписание — страховка на случай потерянного события.
 on:
   schedule:
     - cron: '*/5 * * * *'
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [Fabric Design, Fabric agent, G1 preview]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -11,11 +18,16 @@ on:
         default: false
 permissions:
   contents: read
+  issues: read
 jobs:
   dispatch:
-    if: github.ref == 'refs/heads/main'
-    uses: alex-pf/fabric/.github/workflows/dispatch.yml@b76f2091181d4556a67abc4cd5da68541cc46fb7
+    # Комментарии бота, посторонних и обсуждения PR тик не запускают.
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' ||
+      (!github.event.issue.pull_request && github.event.comment.user.login != 'pfbot13' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
+    uses: alex-pf/fabric/.github/workflows/dispatch.yml@57a2d7fc82dc48967cfe48349b630468fd0925ba
     with:
-      fabric_ref: b76f2091181d4556a67abc4cd5da68541cc46fb7
+      fabric_ref: 57a2d7fc82dc48967cfe48349b630468fd0925ba
       dry_run: ${{ inputs.dry_run == true }}
     secrets: inherit

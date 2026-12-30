@@ -1,22 +1,33 @@
 # Контракт G1 для фабрики: https://github.com/alex-pf/fabric/blob/main/docs/product-contract.md
 version: 1
-board: PVT_kwHOAFFxns4BtBKi          # доска G1
-engine:
-  name: hermes
-  provider: kimi-coding
-  model: kimi-k2-thinking
+board: PVT_kwDOFloUFM4BxeU2          # https://github.com/orgs/PF-fabric/projects/1
 stages: [design, develop]
+humans: [alex-pf]
+trusted_authors: [alex-pf]
+# Аналитика и дизайн
+design:
+  api: models
+  model: claude-opus-5-6
+  max_completion_tokens: 32768
+# Разработка: код и тесты пишет model, планирует и принимает lead, независимо проверяет reviewer
+engine:
+  name: models
+  model: GigaChat-4-708B-A41B
+  lead: claude-opus-5-6
+  reviewer: claude-opus-5-6
+  files: [lib/**, test/**]
+delivery:
+  max_tasks: 8
+  visual_labels: [ui, ux, visual, экран]
+  prices: {}  # подписки: стоимость запроса неизвестна
 setup:
-  - test -x "$FABRIC_TOOLS/flutter/bin/flutter" || git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$FABRIC_TOOLS/flutter"
+  - git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$FABRIC_TOOLS/flutter"
+  - export PATH="$FABRIC_TOOLS/flutter/bin:$PATH"
   - echo "$FABRIC_TOOLS/flutter/bin" >> "$GITHUB_PATH"
-  - export PATH="$FABRIC_TOOLS/flutter/bin:$PATH" && flutter --version && flutter pub get
+  - flutter pub get
 checks:
   - flutter analyze --no-fatal-infos
-  - flutter test
-humans: [alex-pf]
-# Design через Kimi Code: OpenAI возвращает 429 (квота/биллинг) с 2026-12-04. Вернуть OpenAI — удалить секцию.
-design:
-  api: anthropic-messages
-  base_url: https://api.kimi.com/coding
-  model: kimi-k2-thinking
-  max_completion_tokens: 16384
+  - flutter test --coverage
+limits:
+  fix_rounds: 6
+  timeout_minutes: 60
