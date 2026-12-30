@@ -26,13 +26,19 @@ import 'round_two_layer.dart';
 
 /// Экран игры раунда 2.
 class RoundTwoScreen extends StatefulWidget {
-  const RoundTwoScreen({super.key, required this.health, this.controller});
+  const RoundTwoScreen({super.key, required this.health, this.controller, this.onVictory, this.fieldLayer});
 
   final PlanetHealth health;
 
   /// Контроллер раунда; если не передан, создаётся внутри экрана
   /// (и тогда же освобождается). В тестах передаётся снаружи.
   final RoundTwoController? controller;
+
+  /// Вызывается один раз при переходе из игры в победу.
+  final VoidCallback? onVictory;
+
+  /// Необязательный слой между Землёй и астероидами (Луна раунда 3).
+  final Widget? fieldLayer;
 
   /// Геометрия Земли на экране: сторона квадрата EarthView — 0,55 от
   /// короткой стороны экрана, радиус диска — 0,92 половины стороны
@@ -87,7 +93,11 @@ class _RoundTwoScreenState extends State<RoundTwoScreen>
     final dt = (elapsed - _lastTick).inMicroseconds / 1e6;
     _lastTick = elapsed;
     if (dt > 0) {
+      final wasPlaying = _controller.state == RoundState.playing;
       _controller.update(math.min(dt, maxStepSec));
+      if (wasPlaying && _controller.state == RoundState.victory) {
+        widget.onVictory?.call();
+      }
     }
   }
 
@@ -177,6 +187,7 @@ class _RoundTwoScreenState extends State<RoundTwoScreen>
                       child: EarthView(health: widget.health),
                     ),
                   ),
+                  if (widget.fieldLayer != null) Positioned.fill(child: widget.fieldLayer!),
                   // Астероиды, следы, вспышки + мультитач-жесты игрока.
                   Positioned.fill(
                     child: Listener(

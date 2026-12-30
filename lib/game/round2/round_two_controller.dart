@@ -128,6 +128,38 @@ class RoundTwoController extends ChangeNotifier {
         ),
       );
 
+  // ── Точки расширения для раунда 3 ────────────────────────────────
+
+  /// Дополнительный центр притяжения (например, Луна на орбите Земли).
+  ///
+  /// Раунд 2 не использует гравитационную яму: по умолчанию `null`,
+  /// поэтому [AsteroidSim.update] вызывается без `extraGravity` и
+  /// поведение раунда 2 не меняется. Раунд 3 переопределяет геттер,
+  /// возвращая [GravityWell] спутника.
+  @protected
+  GravityWell? get extraGravity => null;
+
+  /// Разрешение дополнительного попадания (например, в Луну).
+  ///
+  /// Возвращает `true`, если астероид [sim] должен быть снят с поля
+  /// как «попавший в спутник»: контроллер удаляет его из списка без
+  /// списания звезды Земли. Раунд 2 не имеет спутника — всегда
+  /// возвращает `false`. Раунд 3 переопределяет метод, фиксируя
+  /// взрыв, списание звезды из общего пула и след удара на поверхности.
+  @protected
+  bool resolveExtraImpact(AsteroidSim sim) => false;
+
+  /// Обработка попадания в Землю после применения урона.
+  ///
+  /// Вызывается в [_onEarthImpact] после [health.applyImpact] и до
+  /// проверки [health.isDestroyed]. Раунд 2 не делает ничего;
+  /// раунд 3 использует хук для реакции на удар по планете
+  /// (например, для обновления визуала или статистики).
+  @protected
+  void onEarthHit(AsteroidSim sim) {}
+
+  // ──────────────────────────────────────────────────────────────────
+
   /// Привязка к размеру поля (вызывается из layout экрана).
   ///
   /// Идемпотентно: повторные вызовы (поворот экрана) не пересоздают
@@ -183,12 +215,15 @@ class RoundTwoController extends ChangeNotifier {
 
     _maybeSpawn();
 
+    // Один раз за шаг читаем дополнительную гравитацию (раунд 3 — Луна).
+    final gravity = extraGravity;
+
     // Шаг каждого астероида: общие часы темпа — скорость всех объектов
     // растёт по таймеру раунда (US-02, «скорость плавно увеличивается»).
     for (final tracked in _asteroids) {
       final sim = tracked.sim;
       sim.elapsed = roundElapsed;
-      final step = sim.update(dt);
+      final step = sim.update(dt, extraGravity: gravity);
       if (step.wrapped) tracked.trail.add(null);
       tracked.trail.add(sim.position);
       if (tracked.trail.length > 60) {
@@ -208,6 +243,10 @@ class RoundTwoController extends ChangeNotifier {
     // Попадания в Землю: −1 звезда с привязкой к точке удара (кратер).
     for (var i = _asteroids.length - 1; i >= 0; i--) {
       final sim = _asteroids[i].sim;
+      if (resolveExtraImpact(sim)) {
+        _asteroids.removeAt(i);
+        continue;
+      }
       if (sim.distanceToEarth <= sim.earthRadius + sim.asteroidRadius * 0.5) {
         _onEarthImpact(sim);
         _asteroids.removeAt(i);
@@ -298,6 +337,7 @@ class RoundTwoController extends ChangeNotifier {
   void _onEarthImpact(AsteroidSim sim) {
     impacts++;
     health.applyImpact(ImpactKind.asteroid, sim.impactPointOnDisc);
+    onEarthHit(sim);
     if (health.isDestroyed) {
       state = RoundState.defeat;
     }
