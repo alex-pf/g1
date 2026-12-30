@@ -45,6 +45,29 @@ class ExitPrediction {
       };
 }
 
+/// Дополнительный центр притяжения (например, Луна на орбите Земли).
+class GravityWell {
+  /// Создаёт гравитационную яму.
+  ///
+  /// [center] — центр в единицах поля; [mu] — гравитационный параметр
+  /// (ед. поля³/с²); [minDistance] — минимальная дистанция расчёта,
+  /// защищающая от бесконечного ускорения.
+  const GravityWell({
+    required this.center,
+    required this.mu,
+    required this.minDistance,
+  });
+
+  /// Центр в единицах поля.
+  final Offset center;
+
+  /// Гравитационный параметр (ед. поля³/с²).
+  final double mu;
+
+  /// Минимальная дистанция расчёта, защищающая от бесконечного ускорения.
+  final double minDistance;
+}
+
 /// Симуляция одиночного астероида в замкнутом поле с гравитацией Земли.
 class AsteroidSim {
   AsteroidSim({
@@ -141,7 +164,13 @@ class AsteroidSim {
   /// Возвращает флаги шага: [SimStep.wrapped] — был переход через край,
   /// [SimStep.impact] — астероид достиг поверхности Земли (респавн и
   /// урон — ответственность контроллера раунда).
-  SimStep update(double dt) {
+  ///
+  /// [extraGravity] — необязательный второй центр притяжения (например,
+  /// Луна): его ускорение добавляется к вектору скорости до нормировки,
+  /// поэтому меняет только направление полёта, а модуль скорости по-прежнему
+  /// задаёт [targetSpeed]. При `null` вычисления полностью совпадают с
+  /// одиночной гравитацией Земли.
+  SimStep update(double dt, {GravityWell? extraGravity}) {
     if (dt <= 0) return (wrapped: false, impact: false);
     elapsed += dt;
 
@@ -149,6 +178,14 @@ class AsteroidSim {
     final toEarth = earthCenter - position;
     final d = math.max(toEarth.distance, earthRadius * 0.6);
     velocity += (toEarth / d) * (gravityMu / (d * d)) * dt;
+
+    // Второй центр притяжения (Луна): тоже ~ 1/d², с защитой от
+    // бесконечного ускорения на минимальной дистанции расчёта.
+    if (extraGravity != null) {
+      final toWell = extraGravity.center - position;
+      final wellDistance = math.max(toWell.distance, extraGravity.minDistance);
+      velocity += (toWell / wellDistance) * (extraGravity.mu / (wellDistance * wellDistance)) * dt;
+    }
 
     // Темп раунда задаёт модуль скорости, гравитация — направление:
     // скорость ступенчато растёт по [SpeedGrowth], не ломая дугу полёта.
