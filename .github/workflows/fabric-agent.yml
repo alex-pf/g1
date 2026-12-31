@@ -18,8 +18,8 @@ concurrency:
 jobs:
   agent:
     if: github.ref == 'refs/heads/main'
-    uses: alex-pf/fabric/.github/workflows/agent.yml@8171246ceaa3bfd5bd40b91d91093344f034a5f8
+    uses: alex-pf/fabric/.github/workflows/agent.yml@a3da06ea8698105db2d714e2f26f11867a31c0a5
     with:
       issue: ${{ inputs.issue }}
-      fabric_ref: 8171246ceaa3bfd5bd40b91d91093344f034a5f8
+      fabric_ref: a3da06ea8698105db2d714e2f26f11867a31c0a5
     secrets: inherit
