@@ -72,6 +72,15 @@ class _RoundTwoPainter extends CustomPainter {
             );
           case ThreatType.giantFragment:
             _paintFragment(canvas, center, radius, angle);
+          case ThreatType.escapeCapsule:
+            _paintCapsule(
+              canvas,
+              center,
+              radius,
+              tracked.sim.velocity.direction,
+              tracked.sim.elapsed,
+              guided: controller.isGuided(tracked),
+            );
           default:
             _paintAsteroid(canvas, center, radius, angle);
         }
@@ -305,6 +314,51 @@ class _RoundTwoPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
+  }
+
+  /// Спасательная капсула раунда 5: корпус, зелёный маячок и
+  /// изумрудный кокон при ведении.
+  void _paintCapsule(Canvas canvas, Offset center, double radius,
+      double heading, double elapsed, {required bool guided}) {
+    const emerald = Color(0xFF34D399);
+    const beacon = Color(0xFF4ADE80);
+    final outline = Paint()
+      ..color = const Color(0xFF41546A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    if (guided) {
+      canvas.drawCircle(center, radius * 1.4, Paint()
+        ..color = emerald.withValues(alpha: 0.25)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+      canvas.drawCircle(center, radius * 1.35, Paint()
+        ..color = emerald.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5);
+    }
+    final pulse = 0.5 + 0.5 * math.sin(2 * math.pi * 1.2 * elapsed);
+    canvas.drawCircle(center, radius * (1.1 + 0.25 * pulse), Paint()
+      ..color = beacon.withValues(alpha: 0.2 + 0.25 * pulse)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(heading);
+    final rect = Rect.fromCenter(
+        center: Offset.zero, width: radius * 2, height: radius * 1.2);
+    final body = RRect.fromRectAndRadius(rect, Radius.circular(radius * 0.6));
+    canvas.drawRRect(body, Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[Color(0xFFF4F7FB), Color(0xFF8FA3B8)],
+      ).createShader(rect));
+    canvas.drawRRect(body, outline);
+    final window = Offset(radius * 0.4, 0);
+    canvas.drawCircle(
+        window, radius * 0.26, Paint()..color = const Color(0xFF7EC8FF));
+    canvas.drawCircle(window, radius * 0.26, outline);
+    canvas.drawCircle(Offset(-radius * 0.35, 0), radius * 0.2,
+        Paint()..color = beacon.withValues(alpha: 0.6 + 0.4 * pulse));
+    canvas.restore();
   }
 
   /// Вспышки отбивания: белая вспышка в точке контакта и сноп искр
