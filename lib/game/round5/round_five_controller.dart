@@ -104,14 +104,20 @@ class RoundFiveController extends RoundFourController {
   }
 
   @override
-  double bodyRadiusFor(ThreatType type) =>
-      (_spec.visualMinPt + _spec.visualMaxPt) / 2 * _k;
+  double bodyRadiusFor(ThreatType type) {
+    if (type != ThreatType.escapeCapsule) return super.bodyRadiusFor(type);
+    return (_spec.visualMinPt + _spec.visualMaxPt) / 2 * _k;
+  }
 
   @override
-  double hitRadiusFor(TrackedAsteroid tracked) => _spec.touchZonePt * _k;
+  double hitRadiusFor(TrackedAsteroid tracked) {
+    if (!_isCapsule(tracked)) return super.hitRadiusFor(tracked);
+    return _spec.touchZonePt * _k;
+  }
 
   @override
   double baseSpeedFor(ThreatType type) {
+    if (type != ThreatType.escapeCapsule) return super.baseSpeedFor(type);
     final r = bodyRadiusFor(type);
     final d = math.min(orbit.aspect, 1.0) / 2 +
         2 * r -
@@ -136,27 +142,28 @@ class RoundFiveController extends RoundFourController {
   bool isGuided(TrackedAsteroid tracked) =>
       _touches.captureOf(tracked)?.guided ?? false;
 
+  /// Ближайший враждебный объект под пальцем, а при его отсутствии —
+  /// ближайшая капсула.
   @override
   TrackedAsteroid? nearestTarget(Offset p) {
-    TrackedAsteroid? best;
-    var bestDistance = double.infinity;
+    TrackedAsteroid? hostile;
+    TrackedAsteroid? capsule;
+    var hostileDistance = double.infinity;
+    var capsuleDistance = double.infinity;
     for (final t in asteroids) {
       final d = (p - t.sim.position).distance;
-      if (d <= hitRadiusFor(t) && d < bestDistance) {
-        best = t;
-        bestDistance = d;
+      if (d > hitRadiusFor(t)) continue;
+      if (t.type.isHostile) {
+        if (d < hostileDistance) {
+          hostile = t;
+          hostileDistance = d;
+        }
+      } else if (d < capsuleDistance) {
+        capsule = t;
+        capsuleDistance = d;
       }
     }
-    if (best != null && best.type.isHostile) return best;
-    for (final t in asteroids) {
-      if (!_isCapsule(t)) continue;
-      final d = (p - t.sim.position).distance;
-      if (d <= hitRadiusFor(t) && d < bestDistance) {
-        best = t;
-        bestDistance = d;
-      }
-    }
-    return best;
+    return hostile ?? capsule;
   }
 
   @override
@@ -326,10 +333,17 @@ class RoundFiveController extends RoundFourController {
   @override
   void update(double dt) {
     if (isAttached && dt > 0) {
+      // Сначала готовый список: map ленивый, после clear() он был бы пуст.
+      final aged = _effects
+          .map((e) => e.aged(dt))
+          .where((e) => !e.isDone)
+          .toList();
       _effects
         ..clear()
-        ..addAll(_effects.map((e) => e.aged(dt)).where((e) => !e.isDone));
-      _touches.steer(RoundFourController.steerRadPerSec * dt);
+        ..addAll(aged);
+      if (state == RoundState.playing) {
+        _touches.steer(RoundFourController.steerRadPerSec * dt);
+      }
     }
 
     super.update(dt);

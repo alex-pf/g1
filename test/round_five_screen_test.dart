@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:g1/game/health/impact_kind.dart';
 import 'package:g1/game/health/planet_health.dart';
-import 'package:g1/game/pacing/linear_speed_growth.dart';
 import 'package:g1/game/pacing/round_pacing.dart';
 import 'package:g1/game/pacing/threat_type.dart';
 import 'package:g1/game/round4/round_four_controller.dart';
@@ -25,9 +24,19 @@ import 'package:g1/ui/round_three_screen.dart';
 import 'package:g1/ui/round_two_layer.dart';
 import 'package:g1/ui/round_two_screen.dart';
 
-import 'round_four_test.dart';
-
 // ── Хелперы ──────────────────────────────────────────────────────────
+
+Duration ms(int v) => Duration(milliseconds: v);
+
+Offset toScreen(WidgetTester tester, Finder layer, Offset fieldPosition) =>
+    tester.getTopLeft(layer) + fieldPosition * tester.getSize(layer).height;
+
+Future<void> pumpUntil(WidgetTester tester, bool Function() done,
+    {int maxFrames = 100}) async {
+  for (var i = 0; i < maxFrames && !done(); i++) {
+    await tester.pump(ms(50));
+  }
+}
 
 class _Harness extends RoundFiveController {
   _Harness({required super.health, super.pacing, super.rng});
@@ -83,45 +92,40 @@ Finder paintOf(Type t) =>
 // ── Тесты ────────────────────────────────────────────────────────────
 
 void main() {
-  test('AC1: цвета 15→16 ближе, чем 14→16 (light и dark)', () {
-    for (final set in earthBaseColors.values) {
-      final c14 = set[14]!;
-      final c15 = set[15]!;
-      final c16 = set[16]!;
-      final d15 = (c15.red - c16.red).abs() +
-          (c15.green - c16.green).abs() +
-          (c15.blue - c16.blue).abs();
-      final d14 = (c14.red - c16.red).abs() +
-          (c14.green - c16.green).abs() +
-          (c14.blue - c16.blue).abs();
-      expect(d15, lessThan(d14));
-    }
+  test('AC1: цвета 15 четвертей ближе к целой стадии, чем 14', () {
+    double diff(Color a, Color b) =>
+        (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs();
+    final c14 = earthBaseColors(PlanetHealth(initialQuarters: 14));
+    final c15 = earthBaseColors(PlanetHealth(initialQuarters: 15));
+    final c16 = earthBaseColors(PlanetHealth(initialQuarters: 16));
+    expect(diff(c15.light, c16.light), lessThan(diff(c14.light, c16.light)));
+    expect(diff(c15.dark, c16.dark), lessThan(diff(c14.dark, c16.dark)));
   });
 
-  test('AC1: fragment копит трещины, capsule лечит и утоньшает', () {
+  test('AC1: посадка капсулы убирает трещину и делает их тоньше', () {
     final h = PlanetHealth();
     for (var i = 0; i < 13; i++) {
       h.applyImpact(ImpactKind.fragment, const Offset(0.3, -0.2));
     }
-    expect(h.earthCrackCount, 15);
-    final widthBefore = h.earthCrackWidthFactor;
+    expect(earthCrackCount(h), 15);
+    final widthBefore = earthCrackWidthFactor(h);
     h.applyImpact(ImpactKind.capsule, const Offset(1, 0));
-    expect(h.earthCrackCount, 14);
-    expect(h.earthCrackWidthFactor, lessThan(widthBefore));
+    expect(earthCrackCount(h), 14);
+    expect(earthCrackWidthFactor(h), lessThan(widthBefore));
   });
 
-  test('earthCrackWidthFactor и earthCrackCount без событий', () {
-    expect(PlanetHealth(initialQuarters: 5).earthCrackWidthFactor,
+  test('толщина и число трещин без событий', () {
+    expect(earthCrackWidthFactor(PlanetHealth(initialQuarters: 5)),
         closeTo(0.022, 1e-9));
-    expect(PlanetHealth(initialQuarters: 4).earthCrackWidthFactor,
+    expect(earthCrackWidthFactor(PlanetHealth(initialQuarters: 4)),
         closeTo(0.035, 1e-9));
-    expect(PlanetHealth(initialQuarters: 3).earthCrackCount, 7);
+    expect(earthCrackCount(PlanetHealth(initialQuarters: 3)), 7);
   });
 
-  test('Луна: fragment в Луну снимает 1/4 звезды', () {
+  test('контакт осколка с Луной не добавляет трещин сверх стадии', () {
     final h = PlanetHealth(initialQuarters: 8);
     h.applyMoonImpact(ImpactKind.fragment, const Offset(1, 0));
-    expect(h.earthCrackCount, 3);
+    expect(earthCrackCount(h), 3);
   });
 
   // ── Виджет-тесты ───────────────────────────────────────────────────
@@ -129,7 +133,6 @@ void main() {
   testWidgets('AC1 экран: посадка капсулы лечит Землю до 15 четвертей',
       (tester) async {
     final controller = await pumpRoundFive(tester);
-    final layer = find.byType(RoundTwoLayer);
 
     expect(paintOf(EarthView), isNot(circleOf(const Color(0xFF22C55E))));
 
@@ -198,19 +201,14 @@ void main() {
     await g.down(toScreen(tester, layer, const Offset(0.25, 0.25)),
         timeStamp: ms(0));
     for (var i = 0; i < 3; i++) {
-      await g.moveBy(const Offset(0, 8), timeStamp: ms((i + 1) * 50));
+      await g.moveBy(const Offset(0, 14), timeStamp: ms((i + 1) * 50));
       await tester.pump(ms(50));
       final capsule = controller.asteroids
           .firstWhere((a) => a.type == ThreatType.escapeCapsule);
       expect(controller.isGuided(capsule), isTrue);
       expect(capsule.sim.velocity.dy, greaterThan(0));
     }
-    expect(paintOf(RoundTwoLayer), paints..something(
-      (method, args) =>
-          method == #drawCircle &&
-          ((args[2] as Paint).color.toARGB32() & 0xFFFFFF) ==
-              (const Color(0xFF34D399).toARGB32() & 0xFFFFFF),
-    ));
+    expect(paintOf(RoundTwoLayer), circleOf(const Color(0xFF34D399)));
     await g.up(timeStamp: ms(200));
   });
 
@@ -218,7 +216,7 @@ void main() {
       (tester) async {
     final controller = await pumpRoundFive(tester);
     controller.put(ThreatType.escapeCapsule, const Offset(0.25, 0.25));
-    await tester.pump();
+    await tester.pump(ms(50));
     expect(paintOf(RoundTwoLayer), circleOf(const Color(0xFF4ADE80)));
   });
 
@@ -292,7 +290,9 @@ void main() {
       rng: math.Random(5),
     );
     await tester.pumpWidget(
-      MaterialApp(home: RoundFourScreen(controller: controller)),
+      MaterialApp(
+        home: RoundFourScreen(health: controller.health, controller: controller),
+      ),
     );
     await tester.pump();
     controller.roundElapsed = 59.98;

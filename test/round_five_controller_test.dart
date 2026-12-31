@@ -75,6 +75,26 @@ void expectRemoved(_Harness c) {
   expect(c.capsuleEffects.single.kind, CapsuleEffectKind.destroyed);
 }
 
+void fillField(_Harness c) {
+  const spots = <Offset>[
+    Offset(0.15, 0.15),
+    Offset(0.15, 0.85),
+    Offset(1.45, 0.15),
+    Offset(1.45, 0.85),
+    Offset(0.15, 0.5),
+    Offset(1.45, 0.5),
+  ];
+  for (final pos in spots) {
+    c.put(ThreatType.asteroid, pos, pos - _earthC);
+  }
+}
+
+void freeSlot(_Harness c) {
+  final sim = c.asteroids.first.sim;
+  sim.position = const Offset(0.54, 0.5);
+  sim.velocity = Offset(sim.targetSpeed, 0);
+}
+
 void main() {
   test('AC1: посадка капсулы начисляет четверть шкалы', () {
     final c = make();
@@ -83,7 +103,7 @@ void main() {
     c.onTouchDown(1, const Offset(469, 500), _kFieldH, ms(0));
     var guided = false;
     for (var i = 0; i < 200 && c.health.quarters == 14; i++) {
-      c.onTouchMove(1, const Offset(471 + i * 2, 500), _kFieldH, ms(20 * i));
+      c.onTouchMove(1, Offset(471.0 + i * 2, 500), _kFieldH, ms(20 * (i + 1)));
       guided = guided || c.isGuided(caps(c).single);
       c.update(0.02);
     }
@@ -94,7 +114,7 @@ void main() {
     expect(c.impacts, 0);
     expect(c.capsuleEffects.single.kind, CapsuleEffectKind.landed);
     expect(c.capsuleEffects.single.healedQuarters, 1);
-    expect(c.flashes, isEmpty);
+    expect(c.explosions, isEmpty);
   });
 
   test('AC2: быстрый свайп снимает капсулу с поля', () {
@@ -102,6 +122,8 @@ void main() {
     c.put(ThreatType.escapeCapsule, _p);
     swipe(c, const Offset(300, 250));
     expectRemoved(c);
+    c.update(0.1);
+    expect(c.capsuleEffects.single.age, closeTo(0.1, 1e-9));
     for (var i = 0; i < 6; i++) {
       c.update(0.1);
     }
@@ -140,8 +162,9 @@ void main() {
     c.put(ThreatType.escapeCapsule, _p);
     c.onTouchDown(1, const Offset(300, 250), _kFieldH, ms(0));
     for (var i = 0; i < 5; i++) {
-      c.onTouchMove(1, Offset(300, 250 + 4 * (i + 1)), _kFieldH, ms(20 * i));
+      c.onTouchMove(1, Offset(300, 250.0 + 4 * (i + 1)), _kFieldH, ms(20 * (i + 1)));
     }
+    expect(c.isGuided(caps(c).single), isTrue);
     c.onTouchMove(1, const Offset(300, 170), _kFieldH, ms(150));
     expectRemoved(c);
   });
@@ -174,14 +197,16 @@ void main() {
   test('перекрытие зон: капсула не отбивается, астероид ведётся', () {
     final c = make();
     final ast = c.put(ThreatType.asteroid, _p);
-    c.put(ThreatType.escapeCapsule, const Offset(0.36, 0.25));
+    final cap = c.put(ThreatType.escapeCapsule, const Offset(0.36, 0.25));
+    final v0 = cap.sim.velocity;
     expect(c.onTouchDown(1, const Offset(340, 250), _kFieldH, ms(0)),
         isFalse);
     expect(c.tryDeflect(const Offset(0.34, 0.25), const Offset(0, -1)),
         isTrue);
-    expect(caps(c), hasLength(1));
-    expect(caps(c).single.sim.velocity, equals(ast.sim.velocity));
+    expect(caps(c).single, same(cap));
+    expect(cap.sim.velocity, equals(v0));
     expect(ast.sim.velocity.dy, lessThan(0));
+    expect(c.nearestTarget(const Offset(0.355, 0.25)), same(ast));
   });
 
   test('giant и giantFragment не уничтожаются капсулой', () {
@@ -197,7 +222,7 @@ void main() {
 
   test('Луна не влияет на капсулу', () {
     final c = make();
-    c.put(ThreatType.escapeCapsule, c.moonPosition!);
+    c.put(ThreatType.escapeCapsule, c.moonPosition);
     c.update(0.01);
     expect(caps(c), hasLength(1));
     expect(c.health.quarters, 14);
@@ -248,31 +273,22 @@ void main() {
 
   test('лимит объектов на поле откладывает спавн капсулы', () {
     final c = make(capsules: [24]);
-    final center = _earthC;
-    for (var i = 0; i < 6; i++) {
-      final pos = const [
-        Offset(0.15, 0.15),
-        Offset(0.15, 0.85),
-        Offset(1.45, 0.15),
-        Offset(1.45, 0.85),
-        Offset(0.15, 0.5),
-        Offset(1.45, 0.5),
-      ][i];
-      c.put(ThreatType.asteroid, pos, (center - pos).normalized());
-    }
+    fillField(c);
     c.roundElapsed = 24;
     c.update(0.01);
     expect(caps(c), isEmpty);
-
-    final first = c.asteroids.first;
-    first.sim.position = const Offset(0.54, 0.5);
-    first.sim.velocity = Offset(c.asteroids.first.sim.targetSpeed, 0);
+    freeSlot(c);
     stepUntilCaps(c, 1, 20);
     expect(caps(c), hasLength(1));
 
     final c2 = make(capsules: [24]);
-    c2.roundElapsed = 55;
+    fillField(c2);
+    c2.roundElapsed = 24;
     c2.update(0.01);
+    expect(caps(c2), isEmpty);
+    c2.roundElapsed = 55;
+    freeSlot(c2);
+    stepUntilCaps(c2, 1, 20);
     expect(caps(c2), isEmpty);
   });
 
@@ -358,9 +374,16 @@ void main() {
 
   test('капсула: радиус тела и зона отбивания', () {
     final c = make();
-    final sim = c.createSim(ThreatType.escapeCapsule);
-    expect(sim.asteroidRadius, closeTo(0.042, 1e-9));
-    expect(c.hitRadiusFor(TrackedAsteroid(sim, type: ThreatType.escapeCapsule)),
-        closeTo(0.068, 1e-9));
+    final cap = c.put(ThreatType.escapeCapsule, _p);
+    expect(cap.sim.asteroidRadius, closeTo(0.042, 1e-9));
+    expect(c.hitRadiusFor(cap), closeTo(0.068, 1e-9));
+    // Остальные объекты сохраняют размеры, зоны и скорость раунда 4.
+    final ast = c.put(ThreatType.asteroid, const Offset(1.3, 0.2));
+    expect(ast.sim.asteroidRadius, closeTo(0.045, 1e-9));
+    expect(c.hitRadiusFor(ast), closeTo(0.09, 1e-9));
+    expect(ast.sim.baseSpeed, closeTo(0.24, 1e-9));
+    final giant = c.put(ThreatType.giant, const Offset(1.3, 0.8));
+    expect(giant.sim.asteroidRadius, closeTo(0.082, 1e-9));
+    expect(c.hitRadiusFor(giant), closeTo(0.098, 1e-9));
   });
 }
