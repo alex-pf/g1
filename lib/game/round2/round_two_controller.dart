@@ -229,6 +229,24 @@ class RoundTwoController extends ChangeNotifier {
     _flashes.add((position: position, age: 0));
   }
 
+  // ── Точки расширения для раунда 5 ────────────────────────────────
+
+  /// Обработка пары объектов. Объекты из [removed] снимаются с поля
+  /// после обхода всех пар.
+  @protected
+  void handleCollision(TrackedAsteroid a, TrackedAsteroid b,
+      Set<TrackedAsteroid> removed) {
+    if (resolveAsteroidCollision(a.sim, b.sim)) collisions++;
+  }
+
+  /// Добавляет готовый объект на поле; слушатели не уведомляются.
+  @protected
+  void addTracked(TrackedAsteroid tracked) => _asteroids.add(tracked);
+
+  /// Тип очередного планового подкрепления.
+  @protected
+  ThreatType nextReinforcementType() => pacing.spawnTypes.first;
+
   /// Обработчик касания: нажатие пальца.
   ///
   /// [positionPt] — точка в логических px относительно поля,
@@ -328,13 +346,17 @@ class RoundTwoController extends ChangeNotifier {
     }
 
     // Столкновения астероидов между собой (US-02, критерий 2).
+    final removed = <TrackedAsteroid>{};
     for (var i = 0; i < _asteroids.length; i++) {
       for (var j = i + 1; j < _asteroids.length; j++) {
-        if (resolveAsteroidCollision(_asteroids[i].sim, _asteroids[j].sim)) {
-          collisions++;
-        }
+        final a = _asteroids[i];
+        final b = _asteroids[j];
+        if (removed.contains(a)) break;
+        if (removed.contains(b)) continue;
+        handleCollision(a, b, removed);
       }
     }
+    if (removed.isNotEmpty) _asteroids.removeWhere(removed.contains);
 
     // Попадания в Землю: −1 звезда с привязкой к точке удара (кратер).
     for (var i = _asteroids.length - 1; i >= 0; i--) {
@@ -378,7 +400,7 @@ class RoundTwoController extends ChangeNotifier {
     }
     if (_asteroids.length < pacing.maxObjectsOnScreen &&
         roundElapsed >= _nextSpawnAtSec) {
-      _spawnThreat(pacing.spawnTypes.first);
+      _spawnThreat(nextReinforcementType());
       _nextSpawnAtSec = roundElapsed + interval;
     }
   }
@@ -432,8 +454,9 @@ class RoundTwoController extends ChangeNotifier {
   }
 
   void _onEarthImpact(AsteroidSim sim) {
-    impacts++;
-    health.applyImpact(impactKindFor(sim), sim.impactPointOnDisc);
+    final kind = impactKindFor(sim);
+    if (kind.isDamage) impacts++;
+    health.applyImpact(kind, sim.impactPointOnDisc);
     onEarthHit(sim);
     if (health.isDestroyed) {
       state = RoundState.defeat;

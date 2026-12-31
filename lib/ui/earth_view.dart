@@ -53,6 +53,24 @@ Color earthLandColor(PlanetHealth health) {
   }
 }
 
+/// Число трещин: события урона на Земле минус четверти, восстановленные
+/// капсулами, но не меньше прогресса стадии.
+int earthCrackCount(PlanetHealth health) {
+  var hits = 0;
+  var healed = 0;
+  for (final e in health.events) {
+    if (e.kind.isDamage && !e.isMoonImpact) hits++;
+    if (e.kind.isHeal) healed += e.quartersDelta;
+  }
+  return 2 + math.max(math.max(0, hits - healed), health.stageProgress);
+}
+
+/// Толщина трещин в долях радиуса: чем больше здоровья, тем тоньше.
+double earthCrackWidthFactor(PlanetHealth health) =>
+    health.quarters <= PlanetHealth.criticalThreshold
+        ? 0.035
+        : 0.016 + 0.016 * health.stageDegradation;
+
 /// Визуал Земли: 5 стадий разрушения × 4 доли (20-шаговая шкала) с
 /// привязкой эффектов к точке удара/посадки — issue #15, §2–3.
 ///
@@ -258,11 +276,11 @@ class _EarthPainter extends CustomPainter {
     final flicker = 0.85 + 0.15 * math.sin(2 * math.pi * time * 2);
     final crackPaint = Paint()
       ..color = glow.withValues(alpha: baseAlpha * flicker)
-      ..strokeWidth = r * (critical ? 0.035 : 0.022)
+      ..strokeWidth = r * earthCrackWidthFactor(health)
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final sources = _damageEvents();
-    final crackCount = 2 + math.max(sources.length, health.stageProgress);
+    final crackCount = earthCrackCount(health);
     for (var i = 0; i < crackCount; i++) {
       final rng = math.Random(97 + i * 13);
       // Разломы идут от точек удара; если ударов мало — от края диска.

@@ -21,13 +21,16 @@ import 'round_two_screen.dart';
 /// (от 900 pt/с) на 3–4 осколка, плавно ведутся касанием, а осколок
 /// снимает 1/4 звезды при попадании в Землю или Луну.
 class RoundFourScreen extends StatefulWidget {
-  const RoundFourScreen({super.key, required this.health, this.controller});
+  const RoundFourScreen({super.key, required this.health, this.controller, this.onVictory});
 
   final PlanetHealth health;
 
   /// Контроллер раунда 4; если не передан, создаётся внутри экрана
   /// (и тогда же освобождается). В тестах передаётся снаружи.
   final RoundFourController? controller;
+
+  /// Вызывается один раз при переходе из игры в победу.
+  final VoidCallback? onVictory;
 
   @override
   State<RoundFourScreen> createState() => _RoundFourScreenState();
@@ -56,6 +59,7 @@ class _RoundFourScreenState extends State<RoundFourScreen> {
       health: widget.health,
       controller: _controller,
       fieldLayer: MoonLayer(controller: _controller),
+      onVictory: widget.onVictory,
     );
   }
 }

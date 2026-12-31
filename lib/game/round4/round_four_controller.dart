@@ -14,7 +14,7 @@
 /// осколка; медленнее — ведение (поворот без разрушения); осколок снимает
 /// 1/4 звезды. Хитбоксы — из [hitboxSpecs] (issue #18): зона касания
 /// гиганта 98 pt, осколка 58 pt; радиус тела — средний визуальный диаметр
-/// (82/26 pt), масштабированный через [_radiusPerPt].
+/// (82/26 pt), масштабированный через [radiusPerPt].
 library;
 
 import 'dart:math' as math;
@@ -76,7 +76,8 @@ class RoundFourController extends RoundThreeController {
   static const double splitJitterRad = 15 * math.pi / 180;
 
   /// Масштаб: 45 pt диаметра = радиус 0.045 (единицы поля).
-  static const double _radiusPerPt = RoundTwoController.asteroidRadius / 45;
+  /// Используется и раундом 5 для капсулы.
+  static const double radiusPerPt = RoundTwoController.asteroidRadius / 45;
 
   // ── Состояние ────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ class RoundFourController extends RoundThreeController {
     switch (type) {
       case ThreatType.giant:
       case ThreatType.giantFragment:
-        return (spec.visualMinPt + spec.visualMaxPt) / 2 * _radiusPerPt;
+        return (spec.visualMinPt + spec.visualMaxPt) / 2 * radiusPerPt;
       default:
         return super.bodyRadiusFor(type);
     }
@@ -124,7 +125,7 @@ class RoundFourController extends RoundThreeController {
     switch (tracked.type) {
       case ThreatType.giant:
       case ThreatType.giantFragment:
-        return hitboxSpecs[tracked.type]!.touchZonePt * _radiusPerPt;
+        return hitboxSpecs[tracked.type]!.touchZonePt * radiusPerPt;
       default:
         return super.hitRadiusFor(tracked);
     }
