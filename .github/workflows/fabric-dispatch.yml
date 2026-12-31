@@ -26,8 +26,8 @@ jobs:
       github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' ||
       (!github.event.issue.pull_request && github.event.comment.user.login != 'pfbot13' &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
-    uses: alex-pf/fabric/.github/workflows/dispatch.yml@a3da06ea8698105db2d714e2f26f11867a31c0a5
+    uses: alex-pf/fabric/.github/workflows/dispatch.yml@3016cd3a203ed82df0cbd46992dfc4fbc835d718
     with:
-      fabric_ref: a3da06ea8698105db2d714e2f26f11867a31c0a5
+      fabric_ref: 3016cd3a203ed82df0cbd46992dfc4fbc835d718
       dry_run: ${{ inputs.dry_run == true }}
     secrets: inherit
